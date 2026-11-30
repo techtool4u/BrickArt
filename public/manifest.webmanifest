@@ -1,0 +1,10 @@
+{
+  "name": "Mosaic Rush",
+  "short_name": "Mosaic Rush",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e9e6ff",
+  "theme_color": "#7b4dff",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
