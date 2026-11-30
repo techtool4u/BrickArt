@@ -13,10 +13,10 @@ import { confirmDialog, fmt, h, modal, pieceEl, toast } from './ui/dom';
 import { fxSettings, sfx } from './ui/fx';
 
 const BOOSTERS: { id: Booster; icon: string; name: string; help: string }[] = [
-  { id: 'magnet', icon: '🧲', name: 'Magnet', help: 'Send stuck tray pieces back to the pool' },
+  { id: 'magnet', icon: '🧲', name: 'Magnet', help: 'Pull beads that fit nowhere off the conveyor' },
   { id: 'shuffle', icon: '🔀', name: 'Shuffle', help: 'Bring playable pieces to the top' },
-  { id: 'slot', icon: '➕', name: 'Slot', help: '+1 tray slot for this level' },
-  { id: 'paint', icon: '🌈', name: 'Paint', help: 'Instantly paint 15 beads' },
+  { id: 'slot', icon: '➕', name: '+5 Belt', help: '+5 conveyor space for this level' },
+  { id: 'paint', icon: '🌈', name: 'Paint', help: 'Instantly fill 12 open slots' },
 ];
 
 const dayNumber = () => Math.floor(Date.now() / 86_400_000);
@@ -150,7 +150,7 @@ export class App {
     const s = this.save;
     const game = new Game(level);
     const view = new BoardView();
-    view.setLevel(level);
+    view.setGame(game);
     view.speed = s.settings.speed;
     const tutorial = !daily && level.index < 3;
     let landed = 0;
@@ -162,8 +162,7 @@ export class App {
     const starsEl = h('span', { class: 'stars-live' }, '⭐⭐⭐');
     const comboEl = h('div', { class: 'combo' });
     const boardWrap = h('div', { class: 'board-wrap' }, view.canvas, comboEl);
-    const tray = h('div', { class: 'tray-slots' });
-    const trayHead = h('div', { class: 'tray-head' });
+    const beltBar = h('div', { class: 'belt' });
     const pool = h('div', { class: 'pool' });
     const boosterBar = h('div', { class: 'boosters' });
     const speedBtn = h('button', { class: 'pill speed', onclick: () => {
@@ -181,32 +180,39 @@ export class App {
       pct.textContent = p + '%';
     };
 
-    const renderTray = () => {
-      tray.replaceChildren();
-      const used = game.tray.filter(Boolean).length;
-      trayHead.replaceChildren(h('span', {}, `TRAY ${used}/${game.tray.length}`), used >= game.tray.length - 1 ? h('span', { class: 'warn' }, '⚠️ almost full!') : h('span', {}, ''));
-      game.tray.forEach((t) => {
-        if (!t) return tray.append(h('div', { class: 'slot' }));
-        const stuck = !game.canLaunch(t.piece.color);
-        tray.append(h('div', { class: 'slot' + (stuck ? ' stuck' : '') }, pieceEl(level.palette[t.piece.color], t.remaining, 10), h('span', { class: 'count' }, String(t.remaining)), stuck ? h('span', { class: 'wait' }, 'waiting') : null));
-      });
-      if (continues < ECONOMY_CONTINUES && game.tray.length < 7) {
-        tray.append(h('button', { class: 'slot ad-slot', onclick: () => this.rewardThen('continue_slot', () => { continues++; game.addSlot(); renderAll(); }) }, h('b', {}, '+1'), h('span', { class: 'adbadge' }, 'AD')));
-      }
+    const moreSpace = (n: number) => {
+      game.addCapacity(n);
+      view.load([]);
+    };
+
+    const renderBelt = () => {
+      const used = game.belt.length;
+      const stuck = game.belt.filter((b) => !game.canDeliver(b.color)).length;
+      const danger = used >= game.capacity - 3;
+      beltBar.replaceChildren(...[
+        h('div', { class: 'belt-info' },
+          h('b', {}, `Conveyor ${used}/${game.capacity}`),
+          stuck ? h('span', { class: 'warn' }, `⚠️ ${stuck} bead${stuck > 1 ? 's' : ''} with nowhere to go`) : h('span', { class: 'ok' }, 'running smoothly'),
+        ),
+        h('div', { class: 'belt-meter' + (danger ? ' danger' : '') }, h('i', { style: `width:${Math.min(100, (used / game.capacity) * 100)}%` })),
+        continues < ECONOMY_CONTINUES
+          ? h('button', { class: 'belt-ad', onclick: () => this.rewardThen('continue_slot', () => { continues++; moreSpace(5); renderAll(); }) }, '+5 ', h('span', { class: 'adbadge' }, 'AD'))
+          : null,
+      ].filter((x) => x !== null) as HTMLElement[]);
     };
 
     const renderPool = () => {
       pool.replaceChildren();
-      const full = game.freeSlot() < 0;
       game.columns.forEach((col, ci) => {
         const c = h('div', { class: 'col' });
         if (col[0]) {
           const p = col[0];
-          const fits = tutorial && game.canLaunch(p.color);
-          const card = h('button', { class: 'card' + (full ? ' disabled' : '') + (fits ? ' fits' : '') }, pieceEl(level.palette[p.color], p.count, 12), p.count > 9 ? h('span', { class: 'count' }, String(p.count)) : null);
+          const tooBig = !game.fits(p);
+          const fits = tutorial && game.canDeliver(p.color);
+          const card = h('button', { class: 'card' + (tooBig ? ' disabled' : '') + (fits ? ' fits' : '') }, pieceEl(level.palette[p.color], p.count, 12), p.count > 9 ? h('span', { class: 'count' }, String(p.count)) : null);
           card.addEventListener('pointerdown', (e) => {
             e.preventDefault();
-            if (game.freeSlot() < 0) return toast('Tray is full!');
+            if (!game.fits(p)) return toast('Not enough room on the conveyor');
             sfx.tap();
             handle(game.tap(ci));
           });
@@ -228,7 +234,7 @@ export class App {
     };
 
     const renderAll = () => {
-      renderTray();
+      renderBelt();
       renderPool();
       renderBoosters();
       starsEl.textContent = '⭐'.repeat(game.stars()) + '☆'.repeat(3 - game.stars());
@@ -238,11 +244,18 @@ export class App {
       if (game.status === 'won') return;
       if (s.boosters[id] <= 0) return this.boosterOffer(id, renderBoosters);
       let ok = true;
-      if (id === 'magnet') ok = game.magnet() > 0;
+      if (id === 'magnet') {
+        const ev = game.magnet();
+        ok = ev.length > 0;
+        handle(ev);
+      }
       if (id === 'shuffle') ok = game.shuffle() > 0;
-      if (id === 'slot') ok = game.addSlot();
-      if (id === 'paint') handle(game.paint(15));
-      if (!ok) return toast(id === 'magnet' ? 'No stuck pieces in the tray' : id === 'shuffle' ? 'Nothing to shuffle' : 'Max slots reached');
+      if (id === 'slot') {
+        ok = game.capacity < 60;
+        if (ok) moreSpace(5);
+      }
+      if (id === 'paint') handle(game.paint(12));
+      if (!ok) return toast(id === 'magnet' ? 'No stuck beads on the conveyor' : id === 'shuffle' ? 'Nothing to shuffle' : 'Conveyor is already at max length');
       s.boosters[id]--;
       persist(s);
       sfx.combo(3);
@@ -261,15 +274,16 @@ export class App {
       let dirty = false;
       const now = performance.now();
       for (const e of events) {
-        if (e.type === 'bead') {
-          view.launch(e.cell, e.color, now, e.slot >= 0);
-          dirty = true;
-        } else if (e.type === 'tap' || e.type === 'pieceDone') dirty = true;
+        if (e.type === 'load') view.load(e.beads);
+        else if (e.type === 'unload') view.unload(e.beadIds);
+        else if (e.type === 'deliver') view.deliver(e.beadId, e.tray, e.slot, e.color, now);
+        else if (e.type === 'trayDone') sfx.combo(e.cover ? 4 : 6);
         else if (e.type === 'combo') showCombo(e.combo, e.coins);
         else if (e.type === 'lost') {
           sfx.fail();
-          setTimeout(() => this.failModal(game, level, () => { continues++; }, () => continues, renderAll, () => quit(true)), 500);
+          setTimeout(() => this.failModal(game, () => { continues++; }, () => continues, moreSpace, renderAll, () => quit(true)), 500);
         }
+        if (e.type !== 'combo') dirty = true;
       }
       if (dirty) renderAll();
     };
@@ -285,6 +299,7 @@ export class App {
       this.home();
     };
 
+    const hasCrates = level.trays.some((t) => t.cover);
     const el = h(
       'div',
       { class: 'screen game' + (level.kind !== 'normal' ? ' ' + level.kind : '') },
@@ -299,22 +314,24 @@ export class App {
       h('div', { class: 'progress' }, h('div', { class: 'progress-bar' }, progressFill), h('div', { class: 'progress-meta' }, h('span', {}, level.name), starsEl, pct)),
       boardWrap,
       tutorial ? h('div', { class: 'coach' }, level.index === 0
-        ? '👇 Beads stack from the bottom up. Tap pieces whose color fits a glowing cell.'
+        ? '👇 Tap a piece. Its beads ride the conveyor and fill matching slots in the picture.'
         : level.index === 1
-          ? 'Pieces that don’t fit yet wait in the tray. 5 waiting = game over!'
-          : 'Look at the glowing cells before you tap. Keep a tray slot free!') : null,
-      h('div', { class: 'tray' }, trayHead, tray),
+          ? 'The conveyor holds a limited number of beads. Tap colors the picture needs!'
+          : hasCrates
+            ? 'Crates hide the picture. Fill a crate with its color to make it vanish!'
+            : 'Watch the conveyor counter: if it fills with beads that fit nowhere, it jams.') : null,
+      beltBar,
       pool,
       boosterBar,
     );
     this.mount('game', el);
 
     // the canvas is absolutely positioned, so the board area can shrink to whatever space the
-    // tray and pool leave; re-fit whenever that space changes
+    // panels below leave; re-fit whenever that space changes
     renderAll();
     const fit = () => {
       const r = boardWrap.getBoundingClientRect();
-      view.resize(Math.min(r.width, r.height) - 12);
+      view.resize(Math.min(r.width, r.height) - 8);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(boardWrap);
@@ -327,14 +344,14 @@ export class App {
     const frame = (now: number) => {
       acc += Math.min(250, now - last);
       last = now;
-      const interval = 110 / view.speed; // one bead per step
+      const interval = 110 / view.speed; // one bead delivered per step
       while (acc >= interval) {
         acc -= interval;
         if (game.status === 'playing') handle(game.step());
       }
       view.draw(now);
       if (game.status === 'won' && !view.busy && !ended) {
-        winAt ||= now + 350;
+        winAt ||= now + 400;
         if (now >= winAt) {
           ended = true;
           this.win(game, level, daily);
@@ -350,49 +367,46 @@ export class App {
     };
   }
 
-  private failModal(game: Game, level: LevelDef, useContinue: () => void, continuesUsed: () => number, rerender: () => void, giveUp: () => void) {
+  private failModal(game: Game, useContinue: () => void, continuesUsed: () => number, moreSpace: (n: number) => void, rerender: () => void, giveUp: () => void) {
+    const again = () => this.failModal(game, useContinue, continuesUsed, moreSpace, rerender, giveUp);
     const p = Math.round(game.progress() * 100);
     const left = game.total - game.filledCount;
     const ring = h('div', { class: 'ring', style: `--p:${p}` }, h('div', { class: 'ring-in' }, h('b', {}, p + '%'), h('small', {}, `${left < 60 ? 'only ' : ''}${left} beads left`)));
-    const revive = () => {
-      game.magnet();
-      rerender();
-    };
     modal({
       cls: 'fail',
-      title: 'Tray is full!',
+      title: 'Conveyor jammed!',
       dismissable: false,
-      body: h('div', {}, h('div', { class: 'modal-body' }, p >= 60 ? 'You were so close…' : 'Don’t give up — keep a free slot next time!'), ring),
+      body: h('div', {}, h('div', { class: 'modal-body' }, p >= 60 ? 'You were so close…' : 'Tip: only send colors that have an open slot.'), ring),
       buttons: [
         {
-          label: h('span', {}, '▶ Free +1 Slot ', h('span', { class: 'adbadge' }, 'AD')),
+          label: h('span', {}, '▶ Free +5 conveyor space ', h('span', { class: 'adbadge' }, 'AD')),
           class: 'green',
           disabled: continuesUsed() >= ECONOMY_CONTINUES,
-          onClick: () => this.rewardThen('continue_slot', () => { useContinue(); game.addSlot(); rerender(); }, () => this.failModal(game, level, useContinue, continuesUsed, rerender, giveUp)),
+          onClick: () => this.rewardThen('continue_slot', () => { useContinue(); moreSpace(5); rerender(); }, again),
         },
         {
-          label: `+1 Slot & clear stuck · 🪙 ${fmt(ECONOMY.continueCoinCost)}`,
+          label: `Clear stuck beads + 5 space · 🪙 ${fmt(ECONOMY.continueCoinCost)}`,
           class: 'purple',
           onClick: () => {
             if (this.save.coins < ECONOMY.continueCoinCost) {
               toast('Not enough coins');
-              return this.failModal(game, level, useContinue, continuesUsed, rerender, giveUp);
+              return again();
             }
             this.save.coins -= ECONOMY.continueCoinCost;
             persist(this.save);
-            game.addSlot();
-            revive();
+            game.magnet();
+            moreSpace(5);
+            rerender();
           },
         },
         {
-          label: h('span', {}, '💎 Rescue Pack · +3 slots, 1,000 🪙 · ', h('b', {}, '$1.99')),
+          label: h('span', {}, '💎 Rescue Pack · +15 space, 1,000 🪙 · ', h('b', {}, '$1.99')),
           class: 'gold',
           onClick: async () => {
-            const ok = await this.buy(product('rescue_pack'), false);
-            if (ok) {
-              game.addSlot(); game.addSlot(); game.addSlot();
-              revive();
-            } else this.failModal(game, level, useContinue, continuesUsed, rerender, giveUp);
+            if (await this.buy(product('rescue_pack'), false)) {
+              moreSpace(15);
+              rerender();
+            } else again();
           },
         },
         { label: 'Give up (−1 ❤️)', class: 'ghost', onClick: giveUp },

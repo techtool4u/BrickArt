@@ -1,74 +1,103 @@
-import type { GameEvent, LevelDef, Piece, TrayPiece } from './types';
+import type { Bead, GameEvent, LevelDef, Piece, TrayDef } from './types';
+
+export interface Tray {
+  def: TrayDef;
+  filled: Uint8Array;
+  count: number;
+  done: boolean;
+}
+
+export function overlaps(a: TrayDef, b: TrayDef): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
 
 /**
  * Core rules (pure logic, no rendering):
- *  - Gravity: beads stack up from the bottom. A cell can receive a bead only if it is in the
- *    bottom row or the cell directly below it is filled ("frontier" = top of each column).
- *  - Tapping the top piece of a pool column moves it into a free tray slot.
- *  - Each step, the oldest tray piece whose color has a frontier cell launches one bead.
- *  - Tray full and no piece can launch -> level lost.
- *  - Invariant: beads of color c in pool + tray === unfilled cells of color c.
+ *  - The board is a pile of trays: picture tiles at the bottom, crates stacked on top.
+ *    A tray accepts beads only when no unfinished crate above it overlaps it ("exposed").
+ *  - Tapping the top piece of a pool column loads its beads onto the conveyor, if they fit.
+ *  - Each step, the oldest conveyor bead that has an exposed empty slot of its colour is
+ *    delivered. Full crates vanish (uncovering what is below); full tiles become picture.
+ *  - Conveyor can't take any top piece and no bead on it can be delivered -> jammed (lost).
+ *  - Invariant: beads of colour c in pool + conveyor === empty slots of colour c in trays.
  */
 export class Game {
+  static readonly MAX_COMBO_COINS = 40;
   readonly level: LevelDef;
   readonly total: number;
-  filled: Uint8Array;
-  filledCount = 0;
-  remaining: number[];
-  frontier: Set<number>[];
+  trays: Tray[];
+  belt: Bead[] = [];
+  capacity: number;
   columns: Piece[][];
-  tray: (TrayPiece | null)[];
+  filledCount = 0;
   status: 'playing' | 'won' | 'lost' = 'playing';
   combo = 0;
   maxCombo = 0;
   waits = 0;
   coins = 0;
-  private seq = 0;
-  static readonly MAX_COMBO_COINS = 40;
+  private nextBead = 1;
 
   constructor(level: LevelDef) {
     this.level = level;
-    const { w, h, cells, palette } = level;
-    this.total = w * h;
-    this.filled = new Uint8Array(this.total);
-    this.remaining = palette.map(() => 0);
-    for (const c of cells) this.remaining[c]++;
-    this.frontier = palette.map(() => new Set<number>());
-    for (let x = 0; x < w; x++) {
-      const i = (h - 1) * w + x;
-      this.frontier[cells[i]].add(i);
-    }
+    this.trays = level.trays.map((def) => ({ def, filled: new Uint8Array(def.colors.length), count: 0, done: false }));
+    this.total = level.trays.reduce((n, t) => n + t.colors.length, 0);
+    this.capacity = level.capacity;
     this.columns = level.columns.map((col) => col.map((p) => ({ ...p })));
-    this.tray = Array.from({ length: level.slots }, () => null);
   }
 
-  canLaunch(color: number): boolean {
-    return this.frontier[color].size > 0;
+  isExposed(t: Tray): boolean {
+    if (t.done) return false;
+    for (const u of this.trays) {
+      if (!u.done && u.def.cover && u.def.z > t.def.z && overlaps(u.def, t.def)) return false;
+    }
+    return true;
   }
 
-  freeSlot(): number {
-    return this.tray.indexOf(null);
+  /** Number of exposed empty slots of a colour. */
+  need(color: number): number {
+    let n = 0;
+    for (const t of this.trays) {
+      if (!this.isExposed(t)) continue;
+      t.def.colors.forEach((c, i) => {
+        if (c === color && !t.filled[i]) n++;
+      });
+    }
+    return n;
+  }
+
+  canDeliver(color: number): boolean {
+    return this.need(color) > 0;
+  }
+
+  onBelt(color: number): number {
+    return this.belt.reduce((n, b) => n + (b.color === color ? 1 : 0), 0);
+  }
+
+  space(): number {
+    return this.capacity - this.belt.length;
+  }
+
+  fits(piece: Piece): boolean {
+    return piece.count <= this.space();
   }
 
   /** Tap the top piece of a column. Returns events (empty if the tap is not allowed). */
   tap(column: number): GameEvent[] {
     if (this.status !== 'playing') return [];
     const col = this.columns[column];
-    if (!col || col.length === 0) return [];
-    const slot = this.freeSlot();
-    if (slot < 0) return [];
+    if (!col || col.length === 0 || !this.fits(col[0])) return [];
     const piece = col.shift()!;
-    this.tray[slot] = { piece, remaining: piece.count, seq: this.seq++ };
-    const ready = this.canLaunch(piece.color);
-    const events: GameEvent[] = [{ type: 'tap', column, slot, piece, ready }];
+    const beads: Bead[] = Array.from({ length: piece.count }, () => ({ id: this.nextBead++, color: piece.color }));
+    this.belt.push(...beads);
+    const ready = this.canDeliver(piece.color);
+    const events: GameEvent[] = [{ type: 'tap', column, piece, ready }, { type: 'load', beads }];
     if (ready) {
       this.combo++;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       if (this.combo >= 3) {
-        // small, capped bonus so coins stay meaningful for the shop economy
-        const coins = Math.min(Math.floor(this.combo / 3), 3, Game.MAX_COMBO_COINS - this.coins);
-        this.coins += Math.max(0, coins);
-        events.push({ type: 'combo', combo: this.combo, coins: Math.max(0, coins) });
+        const coins = Math.max(0, Math.min(Math.floor(this.combo / 3), 3, Game.MAX_COMBO_COINS - this.coins));
+        this.coins += coins;
+        events.push({ type: 'combo', combo: this.combo, coins });
       }
     } else {
       this.combo = 0;
@@ -77,41 +106,47 @@ export class Game {
     return events.concat(this.checkEnd());
   }
 
-  /** Launch one bead from the oldest tray piece that can launch. */
+  /** Deliver one bead from the conveyor. */
   step(): GameEvent[] {
     if (this.status !== 'playing') return [];
-    let best = -1;
-    for (let s = 0; s < this.tray.length; s++) {
-      const t = this.tray[s];
-      if (t && this.canLaunch(t.piece.color) && (best < 0 || t.seq < this.tray[best]!.seq)) best = s;
+    for (let i = 0; i < this.belt.length; i++) {
+      const bead = this.belt[i];
+      const target = this.target(bead.color);
+      if (!target) continue;
+      this.belt.splice(i, 1);
+      return this.fill(target[0], target[1], bead).concat(this.checkEnd());
     }
-    if (best < 0) return this.checkEnd();
-    const t = this.tray[best]!;
-    const cell = this.fillOne(t.piece.color);
-    t.remaining--;
-    const events: GameEvent[] = [{ type: 'bead', cell, color: t.piece.color, slot: best }];
-    if (t.remaining === 0) {
-      this.tray[best] = null;
-      events.push({ type: 'pieceDone', slot: best });
-    }
-    return events.concat(this.checkEnd());
+    return this.checkEnd();
   }
 
-  private fillOne(color: number): number {
-    const it = this.frontier[color].values().next();
-    const cell = it.value as number;
-    this.markFilled(cell);
-    return cell;
+  /** Best exposed slot for a colour: the tray closest to being finished. */
+  private target(color: number): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestScore = -1;
+    this.trays.forEach((t, ti) => {
+      if (!this.isExposed(t)) return;
+      const slot = t.def.colors.findIndex((c, i) => c === color && !t.filled[i]);
+      if (slot < 0) return;
+      const score = t.count / t.def.colors.length + (t.def.cover ? 1 : 0); // crates first: they uncover more
+      if (score > bestScore) {
+        bestScore = score;
+        best = [ti, slot];
+      }
+    });
+    return best;
   }
 
-  private markFilled(cell: number) {
-    const { w, cells } = this.level;
-    this.frontier[cells[cell]].delete(cell);
-    this.filled[cell] = 1;
+  private fill(ti: number, slot: number, bead: Bead | null): GameEvent[] {
+    const t = this.trays[ti];
+    t.filled[slot] = 1;
+    t.count++;
     this.filledCount++;
-    this.remaining[cells[cell]]--;
-    const above = cell - w;
-    if (above >= 0 && !this.filled[above]) this.frontier[cells[above]].add(above);
+    const events: GameEvent[] = [{ type: 'deliver', beadId: bead ? bead.id : -1, color: t.def.colors[slot], tray: ti, slot }];
+    if (t.count === t.def.colors.length) {
+      t.done = true;
+      events.push({ type: 'trayDone', tray: ti, cover: t.def.cover });
+    }
+    return events;
   }
 
   private checkEnd(): GameEvent[] {
@@ -127,12 +162,10 @@ export class Game {
     return [];
   }
 
-  /** True when nothing in the tray can launch and no new piece can be placed. */
+  /** Nothing on the conveyor can be delivered and no top piece can be loaded. */
   isStuck(): boolean {
-    const anyLaunch = this.tray.some((t) => t && this.canLaunch(t.piece.color));
-    if (anyLaunch) return false;
-    const poolLeft = this.columns.some((c) => c.length > 0);
-    return this.freeSlot() < 0 || !poolLeft;
+    if (this.belt.some((b) => this.canDeliver(b.color))) return false;
+    return !this.columns.some((c) => c.length > 0 && this.fits(c[0]));
   }
 
   progress(): number {
@@ -147,40 +180,38 @@ export class Game {
 
   // ---------------- continues & boosters ----------------
 
-  /** Revive after a loss (used by rewarded ad / coin continue). */
   revive() {
     if (this.status === 'lost') this.status = 'playing';
   }
 
-  /** +1 tray slot (max 8). */
-  addSlot(): boolean {
-    if (this.tray.length >= 8) return false;
-    this.tray.push(null);
+  /** Make the conveyor longer (continue / booster). */
+  addCapacity(n: number): boolean {
+    if (this.capacity >= 60) return false;
+    this.capacity += n;
     this.revive();
     return true;
   }
 
-  /** Magnet: send every stuck tray piece back to the bottom of the pool. */
-  magnet(): number {
-    let moved = 0;
-    for (let s = 0; s < this.tray.length; s++) {
-      const t = this.tray[s];
-      if (t && !this.canLaunch(t.piece.color)) {
-        const target = this.columns.reduce((best, c, i) => (c.length < this.columns[best].length ? i : best), 0);
-        this.columns[target].push({ ...t.piece, count: t.remaining });
-        this.tray[s] = null;
-        moved++;
-      }
+  /** Magnet: take every bead that can't be delivered off the conveyor and put it back in the pool. */
+  magnet(): GameEvent[] {
+    const stuck = this.belt.filter((b) => !this.canDeliver(b.color));
+    if (!stuck.length) return [];
+    this.belt = this.belt.filter((b) => this.canDeliver(b.color));
+    const byColor = new Map<number, number>();
+    for (const b of stuck) byColor.set(b.color, (byColor.get(b.color) ?? 0) + 1);
+    for (const [color, count] of byColor) {
+      const target = this.columns.reduce((best, c, i) => (c.length < this.columns[best].length ? i : best), 0);
+      this.columns[target].push({ id: -this.nextBead++, color, count });
     }
-    if (moved) this.revive();
-    return moved;
+    this.revive();
+    return [{ type: 'unload', beadIds: stuck.map((b) => b.id) }];
   }
 
-  /** Shuffle: bring launchable pieces to the top of their columns. */
+  /** Shuffle: bring deliverable pieces to the top of their columns. */
   shuffle(): number {
     let changed = 0;
     for (const col of this.columns) {
-      const idx = col.findIndex((p) => this.canLaunch(p.color));
+      const idx = col.findIndex((p) => this.canDeliver(p.color));
       if (idx > 0) {
         const [p] = col.splice(idx, 1);
         col.unshift(p);
@@ -191,48 +222,57 @@ export class Game {
   }
 
   /**
-   * Paint: instantly fill up to n frontier cells of any color. Each filled cell consumes one
-   * bead of its color from the deepest pool piece (or the tray) to keep the bead invariant.
+   * Paint: instantly fill up to n exposed empty slots. Each filled slot consumes one bead of
+   * its colour from the deepest pool piece (or the conveyor) to keep the bead invariant.
    */
   paint(n: number): GameEvent[] {
     if (this.status === 'won') return [];
     const events: GameEvent[] = [];
     for (let k = 0; k < n; k++) {
-      let color = -1;
-      for (let c = 0; c < this.frontier.length; c++) if (this.frontier[c].size > 0 && (color < 0 || this.frontier[c].size > this.frontier[color].size)) color = c;
-      if (color < 0) break;
-      this.consumeBead(color);
-      const cell = this.fillOne(color);
-      events.push({ type: 'bead', cell, color, slot: -1 });
+      let pick: [number, number] | null = null;
+      for (let ti = 0; ti < this.trays.length && !pick; ti++) {
+        const t = this.trays[ti];
+        if (!this.isExposed(t)) continue;
+        const slot = t.filled.indexOf(0);
+        if (slot >= 0) pick = [ti, slot];
+      }
+      if (!pick) break;
+      const color = this.trays[pick[0]].def.colors[pick[1]];
+      const removed = this.consumeBead(color);
+      if (removed !== null) events.push({ type: 'unload', beadIds: [removed] });
+      events.push(...this.fill(pick[0], pick[1], null));
     }
     this.revive();
-    if (this.status === 'playing') events.push(...this.checkEnd());
+    events.push(...this.checkEnd());
     return events;
   }
 
-  private consumeBead(color: number) {
+  /** Remove one bead of a colour from the pool (deepest first) or conveyor; returns a conveyor bead id if used. */
+  private consumeBead(color: number): number | null {
     for (const col of this.columns) {
       for (let i = col.length - 1; i >= 0; i--) {
         if (col[i].color === color) {
           if (--col[i].count === 0) col.splice(i, 1);
-          return;
+          return null;
         }
       }
     }
-    for (let s = 0; s < this.tray.length; s++) {
-      const t = this.tray[s];
-      if (t && t.piece.color === color) {
-        if (--t.remaining === 0) this.tray[s] = null;
-        return;
-      }
-    }
+    const i = this.belt.findIndex((b) => b.color === color);
+    if (i >= 0) return this.belt.splice(i, 1)[0].id;
+    return null;
   }
 
-  /** Beads of a color still in pool + tray (used by tests to verify the invariant). */
+  /** Beads of a colour still in pool + conveyor. */
   beadsLeft(color: number): number {
-    let n = 0;
+    let n = this.onBelt(color);
     for (const col of this.columns) for (const p of col) if (p.color === color) n += p.count;
-    for (const t of this.tray) if (t && t.piece.color === color) n += t.remaining;
+    return n;
+  }
+
+  /** Empty slots of a colour in all unfinished trays. */
+  emptySlots(color: number): number {
+    let n = 0;
+    for (const t of this.trays) t.def.colors.forEach((c, i) => c === color && !t.filled[i] && n++);
     return n;
   }
 }

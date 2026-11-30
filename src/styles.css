@@ -233,3 +233,14 @@ body[data-screen='home'] .home { padding-bottom: calc(var(--safe-bottom) + 62px)
   .slot { height: 44px; }
   .pool { min-height: 90px; }
 }
+
+/* conveyor status bar (replaces the old tray) */
+.belt { margin: 0 12px; background: #fff; border-radius: 16px; padding: 6px 10px; box-shadow: 0 5px 0 #c8c0f0; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+.belt-info { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.belt-info b { color: var(--ink); }
+.belt-info .warn { color: #ff3d8b; }
+.belt-info .ok { color: #16a35a; }
+.belt-meter { grid-column: 1; height: 10px; background: #efecfb; border-radius: 6px; overflow: hidden; }
+.belt-meter i { display: block; height: 100%; background: linear-gradient(90deg, #2fd27a, #ffc83d); border-radius: 6px; transition: width 0.15s; }
+.belt-meter.danger i { background: linear-gradient(90deg, #ffc83d, #ff3d8b); }
+.belt-ad { grid-column: 2; grid-row: 1 / span 2; background: linear-gradient(#4ff09a, #1fbf68); color: #fff; font-weight: 700; border-radius: 12px; padding: 6px 10px; box-shadow: 0 3px 0 #128a49; display: flex; align-items: center; gap: 4px; }

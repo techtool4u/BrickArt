@@ -21,7 +21,7 @@ export interface Product {
 export const PRODUCTS: Product[] = [
   { id: 'starter_pack', title: 'Starter Pack', desc: '5,000 coins · 2 of every booster · No Ads', price: '$1.99', icon: '🎁', tag: '800% VALUE', removesAds: true, grant: { coins: 5000, boosters: 2, noAds: true } },
   { id: 'no_ads', title: 'No Ads', desc: 'Removes banners & interstitials forever. Rewarded videos stay optional.', price: '$4.99', icon: '🚫', removesAds: true, grant: { noAds: true } },
-  { id: 'rescue_pack', title: 'Rescue Pack', desc: '+3 slots now, 2 magnets, 1,000 coins', price: '$1.99', icon: '💎', grant: { coins: 1000, boosters: 2 } },
+  { id: 'rescue_pack', title: 'Rescue Pack', desc: '+15 conveyor space now, 2 of every booster, 1,000 coins', price: '$1.99', icon: '💎', grant: { coins: 1000, boosters: 2 } },
   { id: 'coins_1000', title: '1,000 coins', desc: '', price: '$0.99', icon: '🪙', grant: { coins: 1000 } },
   { id: 'coins_3200', title: '3,200 coins', desc: '', price: '$2.99', icon: '💰', grant: { coins: 3200 } },
   { id: 'coins_6000', title: '6,000 coins', desc: '', price: '$4.99', icon: '💰', tag: 'POPULAR', grant: { coins: 6000 } },

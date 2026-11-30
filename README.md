@@ -1,8 +1,8 @@
 # Mosaic Rush (BrickArt prototype)
 
-A relaxing color-match pixel-art puzzle for **Android, iOS and Web**, with ads and in-app
-purchases built in. You tap colored bead pieces, they ride a conveyor around the picture, and
-each bead snaps into a matching cell. Keep a free tray slot, or you're stuck!
+A color-sorting puzzle with a hidden picture, for **Android, iOS and Web**, with ads and in-app
+purchases built in. Send beads around a conveyor to fill the trays in a pile. Clear the crates
+to uncover the picture, and don't jam the conveyor!
 
 Design, monetization and marketing plan: [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md) ·
 UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/screenshots/`](docs/screenshots)
@@ -13,10 +13,12 @@ UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/scr
 
 ## What's in the prototype
 
-- **Core loop:** beads stack from the bottom up, so each column only accepts its lowest empty cell (these cells glow). A tapped piece whose color doesn't fit yet **waits in the tray**. The tray has 5 slots (4 on hard levels), and 5 waiting pieces means game over. Mindless tapping fails, so you have to read the board. Also: combos, 3-star rating, 1×/2×/3× speed, coaching tips on the first levels.
-- **Fair levels:** every generated level is played by a reference "careful player" bot (`src/game/solver.ts`) at both fast and slow tapping speeds before it is shipped, and regenerated if the bot can't win. Tests also check that mindless tapping loses most levels.
+- **Core loop:** each level is a **pile of trays**. The hidden picture is split into multi-color *tiles* at the bottom, with 1- or 2-color *crates* stacked on top. Only uncovered trays accept beads. Tap a piece and its beads ride the **conveyor** around the pile, then drop into matching open slots. A full crate vanishes and uncovers what's below it; a full tile becomes part of the picture. The conveyor has limited space: if it fills with beads that fit nowhere, it **jams** and you lose.
+- **Gentle start:** levels 1–2 are just the picture with a roomy conveyor (30). Crates appear from level 3, crates stacked on crates from level 6, two-color crates from level 7, and from level 10 almost the whole picture starts hidden. The first Hard level is 15.
+- **Fair levels:** every generated level is played by a reference "careful player" bot (`src/game/solver.ts`) at fast and slow tapping speeds before it is shipped, and regenerated if the bot can't win. Tests also check that mindless tapping loses most later levels.
+- Combos, 3-star rating, 1×/2×/3× speed, coaching tips on the first levels.
 - **19 original pixel-art pictures** (hand-made plus procedural). After those, the levels repeat with harder settings, so they never run out. Every 5th level is *Hard* and every 10th is a *Boss*.
-- **Boosters:** Magnet (sends stuck pieces back to the pool), Shuffle, +1 Slot, Paint (fills 15 beads instantly).
+- **Boosters:** Magnet (pulls beads that fit nowhere off the conveyor), Shuffle, +5 Belt (more conveyor space), Paint (fills 12 open slots instantly).
 - **Meta:** level map, lives with a refill timer, coins, daily login streak, Daily Puzzle (2× rewards), Gallery with albums and image sharing.
 - **Ads** (see below) and a **prototype shop** (Starter Pack, No Ads, Rescue Pack, coin packs). Purchases are simulated.
 - Haptics (Capacitor) and synthesized sound effects. No audio files are needed.
@@ -26,7 +28,7 @@ UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/scr
 | Placement | Format | Rule |
 |---|---|---|
 | Win screen "Claim ×3" | Rewarded | opt-in |
-| Fail screen "Free +1 Slot" and the green **+1 AD** tray tile | Rewarded | 1 per level |
+| Fail screen "Free +5 conveyor space" and the green **+5 AD** button on the conveyor bar | Rewarded | 1 per level |
 | Free coins (home rail, shop) | Rewarded | 5 per day |
 | Free booster / free life | Rewarded | opt-in |
 | Between levels | Interstitial | after level 10; not in the first 3 min; ≥2 levels **and** ≥90 s apart; never within 60 s of a rewarded ad or purchase; never for payers |
