@@ -2,8 +2,8 @@ import type { GameEvent, LevelDef, Piece, TrayPiece } from './types';
 
 /**
  * Core rules (pure logic, no rendering):
- *  - The picture fills from the outside in: a cell can receive a bead only if it is on the
- *    board edge or orthogonally next to an already-filled cell ("frontier").
+ *  - Gravity: beads stack up from the bottom. A cell can receive a bead only if it is in the
+ *    bottom row or the cell directly below it is filled ("frontier" = top of each column).
  *  - Tapping the top piece of a pool column moves it into a free tray slot.
  *  - Each step, the oldest tray piece whose color has a frontier cell launches one bead.
  *  - Tray full and no piece can launch -> level lost.
@@ -34,9 +34,9 @@ export class Game {
     this.remaining = palette.map(() => 0);
     for (const c of cells) this.remaining[c]++;
     this.frontier = palette.map(() => new Set<number>());
-    for (let i = 0; i < this.total; i++) {
-      const x = i % w, y = (i / w) | 0;
-      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) this.frontier[cells[i]].add(i);
+    for (let x = 0; x < w; x++) {
+      const i = (h - 1) * w + x;
+      this.frontier[cells[i]].add(i);
     }
     this.columns = level.columns.map((col) => col.map((p) => ({ ...p })));
     this.tray = Array.from({ length: level.slots }, () => null);
@@ -105,14 +105,13 @@ export class Game {
   }
 
   private markFilled(cell: number) {
-    const { w, h, cells } = this.level;
+    const { w, cells } = this.level;
     this.frontier[cells[cell]].delete(cell);
     this.filled[cell] = 1;
     this.filledCount++;
     this.remaining[cells[cell]]--;
-    const x = cell % w, y = (cell / w) | 0;
-    const nb = [x > 0 ? cell - 1 : -1, x < w - 1 ? cell + 1 : -1, y > 0 ? cell - w : -1, y < h - 1 ? cell + w : -1];
-    for (const n of nb) if (n >= 0 && !this.filled[n]) this.frontier[cells[n]].add(n);
+    const above = cell - w;
+    if (above >= 0 && !this.filled[above]) this.frontier[cells[above]].add(above);
   }
 
   private checkEnd(): GameEvent[] {

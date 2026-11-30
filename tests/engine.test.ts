@@ -2,25 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game/engine';
 import { buildLevel } from '../src/game/levels';
 import { ARTS } from '../src/game/art';
+import { playCarefully } from '../src/game/solver';
 import type { LevelDef } from '../src/game/types';
-
-/** Greedy bot: prefer pieces that can launch now; otherwise the piece whose color is needed soonest. */
-function autoplay(level: LevelDef, maxTicks = 100000) {
-  const g = new Game(level);
-  for (let tick = 0; tick < maxTicks && g.status === 'playing'; tick++) {
-    if (g.freeSlot() >= 0) {
-      let col = g.columns.findIndex((c) => c.length > 0 && g.canLaunch(c[0].color));
-      const trayIdle = !g.tray.some((t) => t && g.canLaunch(t.piece.color));
-      if (col < 0 && trayIdle) col = g.columns.findIndex((c) => c.length > 0);
-      if (col >= 0) {
-        g.tap(col);
-        continue;
-      }
-    }
-    g.step();
-  }
-  return g;
-}
 
 function tiny(): LevelDef {
   // 3x3: border red (8), center blue (1)
@@ -74,11 +57,11 @@ describe('Game rules', () => {
 describe('Generated levels', () => {
   const count = ARTS.length * 2;
   for (let i = 0; i < count; i++) {
-    it(`level ${i + 1} is consistent and beatable by a simple bot`, () => {
+    it(`level ${i + 1} is consistent and beatable by careful play`, () => {
       const lvl = buildLevel(i);
       const g = new Game(lvl);
       lvl.palette.forEach((_, c) => expect(g.beadsLeft(c)).toBe(g.remaining[c]));
-      const done = autoplay(lvl);
+      const done = playCarefully(lvl);
       expect(done.status).toBe('won');
     });
   }

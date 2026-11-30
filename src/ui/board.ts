@@ -174,13 +174,21 @@ export class BoardView {
         const sz = bead * s;
         g.drawImage(beadSprite(palette[cells[i]], Math.ceil(bead * this.dpr)), x + (cs - sz) / 2, y + (cs - sz) / 2, sz, sz);
       } else {
-        g.fillStyle = '#e4e0f2';
+        // the lowest empty cell of each column can take a bead now: make it glow
+        const open = i + w >= w * h || this.visual[i + w];
+        g.fillStyle = open ? '#ffffff' : '#e4e0f2';
         roundRect(g, x + 0.5, y + 0.5, cs - 1, cs - 1, Math.max(1, cs * 0.18));
         g.fill();
-        g.globalAlpha = 0.55;
+        if (open) {
+          g.strokeStyle = palette[cells[i]];
+          g.lineWidth = Math.max(1.5, cs * 0.12);
+          g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 220);
+          g.stroke();
+        }
+        g.globalAlpha = open ? 1 : 0.5;
         g.fillStyle = palette[cells[i]];
         g.beginPath();
-        g.arc(x + cs / 2, y + cs / 2, cs * 0.16, 0, Math.PI * 2);
+        g.arc(x + cs / 2, y + cs / 2, cs * (open ? 0.24 : 0.16), 0, Math.PI * 2);
         g.fill();
         g.globalAlpha = 1;
       }

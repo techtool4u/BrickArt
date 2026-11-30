@@ -152,6 +152,7 @@ export class App {
     const view = new BoardView();
     view.setLevel(level);
     view.speed = s.settings.speed;
+    const tutorial = !daily && level.index < 3;
     let landed = 0;
     let continues = 0;
     let ended = false;
@@ -187,7 +188,7 @@ export class App {
       game.tray.forEach((t) => {
         if (!t) return tray.append(h('div', { class: 'slot' }));
         const stuck = !game.canLaunch(t.piece.color);
-        tray.append(h('div', { class: 'slot' + (stuck ? ' stuck' : '') }, pieceEl(level.palette[t.piece.color], t.remaining, 10), h('span', { class: 'count' }, String(t.remaining))));
+        tray.append(h('div', { class: 'slot' + (stuck ? ' stuck' : '') }, pieceEl(level.palette[t.piece.color], t.remaining, 10), h('span', { class: 'count' }, String(t.remaining)), stuck ? h('span', { class: 'wait' }, 'waiting') : null));
       });
       if (continues < ECONOMY_CONTINUES && game.tray.length < 7) {
         tray.append(h('button', { class: 'slot ad-slot', onclick: () => this.rewardThen('continue_slot', () => { continues++; game.addSlot(); renderAll(); }) }, h('b', {}, '+1'), h('span', { class: 'adbadge' }, 'AD')));
@@ -201,7 +202,8 @@ export class App {
         const c = h('div', { class: 'col' });
         if (col[0]) {
           const p = col[0];
-          const card = h('button', { class: 'card' + (full ? ' disabled' : '') }, pieceEl(level.palette[p.color], p.count, 12), p.count > 9 ? h('span', { class: 'count' }, String(p.count)) : null);
+          const fits = tutorial && game.canLaunch(p.color);
+          const card = h('button', { class: 'card' + (full ? ' disabled' : '') + (fits ? ' fits' : '') }, pieceEl(level.palette[p.color], p.count, 12), p.count > 9 ? h('span', { class: 'count' }, String(p.count)) : null);
           card.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             if (game.freeSlot() < 0) return toast('Tray is full!');
@@ -296,19 +298,27 @@ export class App {
       ),
       h('div', { class: 'progress' }, h('div', { class: 'progress-bar' }, progressFill), h('div', { class: 'progress-meta' }, h('span', {}, level.name), starsEl, pct)),
       boardWrap,
+      tutorial ? h('div', { class: 'coach' }, level.index === 0
+        ? '👇 Beads stack from the bottom up. Tap pieces whose color fits a glowing cell.'
+        : level.index === 1
+          ? 'Pieces that don’t fit yet wait in the tray. 5 waiting = game over!'
+          : 'Look at the glowing cells before you tap. Keep a tray slot free!') : null,
       h('div', { class: 'tray' }, trayHead, tray),
       pool,
       boosterBar,
     );
     this.mount('game', el);
 
+    // the canvas is absolutely positioned, so the board area can shrink to whatever space the
+    // tray and pool leave; re-fit whenever that space changes
+    renderAll();
     const fit = () => {
       const r = boardWrap.getBoundingClientRect();
-      view.resize(Math.min(r.width, r.height) - 10);
+      view.resize(Math.min(r.width, r.height) - 12);
     };
+    const ro = new ResizeObserver(fit);
+    ro.observe(boardWrap);
     fit();
-    window.addEventListener('resize', fit);
-    renderAll();
 
     let raf = 0;
     let last = performance.now();
@@ -317,7 +327,7 @@ export class App {
     const frame = (now: number) => {
       acc += Math.min(250, now - last);
       last = now;
-      const interval = 80 / view.speed;
+      const interval = 110 / view.speed; // one bead per step
       while (acc >= interval) {
         acc -= interval;
         if (game.status === 'playing') handle(game.step());
@@ -336,7 +346,7 @@ export class App {
     raf = requestAnimationFrame(frame);
     this.cleanup = () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', fit);
+      ro.disconnect();
     };
   }
 

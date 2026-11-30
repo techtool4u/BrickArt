@@ -13,7 +13,8 @@ UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/scr
 
 ## What's in the prototype
 
-- **Core loop:** pictures fill from the edge inward (a cell only accepts a bead once it touches the edge or a filled cell), stacked piece pool, 5-slot tray (4 on hard levels), combos, 3-star rating, 1×/2×/3× speed.
+- **Core loop:** beads stack from the bottom up, so each column only accepts its lowest empty cell (these cells glow). A tapped piece whose color doesn't fit yet **waits in the tray**. The tray has 5 slots (4 on hard levels), and 5 waiting pieces means game over. Mindless tapping fails, so you have to read the board. Also: combos, 3-star rating, 1×/2×/3× speed, coaching tips on the first levels.
+- **Fair levels:** every generated level is played by a reference "careful player" bot (`src/game/solver.ts`) at both fast and slow tapping speeds before it is shipped, and regenerated if the bot can't win. Tests also check that mindless tapping loses most levels.
 - **19 original pixel-art pictures** (hand-made plus procedural). After those, the levels repeat with harder settings, so they never run out. Every 5th level is *Hard* and every 10th is a *Boss*.
 - **Boosters:** Magnet (sends stuck pieces back to the pool), Shuffle, +1 Slot, Paint (fills 15 beads instantly).
 - **Meta:** level map, lives with a refill timer, coins, daily login streak, Daily Puzzle (2× rewards), Gallery with albums and image sharing.
