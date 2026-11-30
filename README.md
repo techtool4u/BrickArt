@@ -14,7 +14,7 @@ UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/scr
 ## What's in the prototype
 
 - **Core loop:** each level is a pile of **boxes**. A box has a frame color and is full of beads of *other* colors. Tap an uncovered box: its beads ride the **conveyor** around the board, and the emptied box now waits for beads of **its frame color**. When it's full, it clears and uncovers the boxes underneath. Some boxes are two-color, split down the middle. The conveyor has limited space (the counter on the loader). If it fills with beads that have no open box to go to, it **jams** and you lose.
-- **Picture levels** (level 5, then every 4th level): one-color boxes pour their beads into a pixel-art picture. Each finished picture goes to your **gallery**. The daily puzzle is a picture level too.
+- **Picture levels** (level 5, then every 4th level): one-color boxes pour their beads into a pixel-art picture that **fills from the bottom up**. A cell only accepts a bead once the cell below it is filled, and the open cells are outlined. Each finished picture goes to your **gallery**. Level 5 is a gentle introduction, and later picture levels can jam like any other. The daily puzzle is a picture level too.
 - **Gentle start:** level 1 is two boxes that swap colors, level 2 is four boxes, level 3 brings stacking, two-color boxes come from level 7, and the first Hard level is 15.
 - **Fair levels:** every sorting level is played by a reference "careful player" bot (`src/game/solver.ts`) at fast and slow tapping speeds before it is used, and regenerated if the bot can't win. Tests also check that mindless tapping jams most later levels.
 - Combos, 3-star rating, 1×/2×/3× speed, coaching tips on the first levels.

@@ -19,7 +19,9 @@ export function overlaps(a: Pick<BoxDef, 'x' | 'y' | 'w' | 'h'>, b: Pick<BoxDef,
  *  - Tap an uncovered full box: its content beads go onto the conveyor (if they all fit) and
  *    the box becomes open (sorting box) or done (source box on picture levels).
  *  - Each step the oldest conveyor bead that matches an empty slot of an open box (by frame
- *    colour) or an empty picture cell jumps in. A completely filled box is done and vanishes.
+ *    colour) or an open picture cell jumps in. Picture cells fill from the bottom up: a cell
+ *    is open only when it is in the bottom row or the cell below it is filled.
+ *    A completely filled box is done and vanishes.
  *  - Lost when no bead on the conveyor can be delivered and no uncovered box can be tapped.
  *  - Invariant: beads of colour c on the conveyor + inside full boxes === empty slots of c
  *    (open/full box frames + picture cells).
@@ -71,11 +73,17 @@ export class Game {
   }
 
   /** Empty open slots waiting for colour c. */
+  /** Picture cell that can take a bead now (gravity: bottom row, or the cell below is filled). */
+  cellOpen(i: number): boolean {
+    const p = this.level.picture!;
+    return !this.picture[i] && (i + p.w >= p.cells.length || this.picture[i + p.w] === 1);
+  }
+
   need(color: number): number {
     let n = 0;
     for (const b of this.boxes) if (b.state === 'open') b.def.frame.forEach((f, i) => f === color && !b.filled[i] && n++);
     const cells = this.level.picture?.cells;
-    if (cells) for (let i = 0; i < cells.length; i++) if (cells[i] === color && !this.picture[i]) n++;
+    if (cells) for (let i = 0; i < cells.length; i++) if (cells[i] === color && this.cellOpen(i)) n++;
     return n;
   }
 
@@ -149,7 +157,7 @@ export class Game {
     });
     if (best) return best;
     const cells = this.level.picture?.cells;
-    if (cells) for (const i of this.pictureOrder) if (cells[i] === color && !this.picture[i]) return [-1, i];
+    if (cells) for (const i of this.pictureOrder) if (cells[i] === color && this.cellOpen(i)) return [-1, i];
     return null;
   }
 
@@ -245,7 +253,7 @@ export class Game {
         slot = this.boxes[bi].filled.indexOf(0);
         color = this.boxes[bi].def.frame[slot];
       } else {
-        const cell = this.pictureOrder.find((i) => !this.picture[i]);
+        const cell = this.pictureOrder.find((i) => this.cellOpen(i));
         if (cell === undefined) break;
         bi = -1;
         slot = cell;

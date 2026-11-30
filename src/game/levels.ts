@@ -203,47 +203,81 @@ export function artGrid(art: Art): { w: number; h: number; cells: number[]; pale
   return { w: art.rows[0].length, h: art.rows.length, cells, palette: chars.map((c) => COLORS[c]) };
 }
 
+/**
+ * Picture levels. The picture fills from the bottom up, so beads are cut into one-colour boxes
+ * in that order (bottom rows first), and the boxes needed first are placed on top of the pile.
+ * A careful player must be able to finish it; otherwise it is regenerated with more room.
+ */
 function pictureLevel(index: number): LevelDef {
+  const n = Math.floor((index - 4) / 4); // how many picture levels came before
+  const base = { window: Math.min(4, 1 + Math.floor(n / 2)), capacity: Math.max(18, 26 - n) };
+  // the first picture level (level 5) is a gentle introduction that even mindless tapping wins
+  if (n === 0) Object.assign(base, { window: 0, capacity: 32 });
+  const fair = (l: LevelDef) =>
+    playCarefully(l, 2).status === 'won' && playCarefully(l, 5).status === 'won' && (n > 0 || playMindlessly(l).status === 'won');
+  let level = makePicture(index, base.window, base.capacity, 0);
+  for (let attempt = 1; !fair(level) && attempt < 40; attempt++) {
+    level = makePicture(index, Math.max(0, base.window - Math.floor(attempt / 6)), base.capacity + Math.floor(attempt / 10) * 4, attempt);
+  }
+  return level;
+}
+
+function makePicture(index: number, window: number, capacity: number, attempt: number): LevelDef {
   const art = pictureArtFor(index);
   const g = artGrid(art);
-  const r = rng(9000 + index * 7919);
+  const r = rng(9000 + index * 7919 + attempt * 104729);
   const boardW = Math.max(g.w, 8);
   const px = Math.floor((boardW - g.w) / 2);
-  // one-colour source boxes holding exactly the picture's beads
-  const counts = g.palette.map((_, c) => g.cells.filter((x) => x === c).length);
-  const chunks: number[] = [];
-  counts.forEach((n, color) => {
-    while (n > 0) {
-      const size = Math.min(n, randInt(r, 6, 12));
-      for (let i = 0; i < size; i++) chunks.push(color);
-      n -= size;
+
+  // colours in fill order: bottom row first, left to right
+  const seq: number[] = [];
+  for (let y = g.h - 1; y >= 0; y--) for (let x = 0; x < g.w; x++) seq.push(g.cells[y * g.w + x]);
+  // cut into one-colour chunks of 4..12 beads, keeping each chunk's beads close in fill order
+  const open = new Map<number, { first: number; last: number; beads: number; target: number }>();
+  const chunks: { first: number; color: number; beads: number }[] = [];
+  seq.forEach((color, pos) => {
+    let o = open.get(color);
+    if (o && pos - o.last > g.w * 2) {
+      chunks.push({ first: o.first, color, beads: o.beads });
+      o = undefined;
+    }
+    if (!o) {
+      o = { first: pos, last: pos, beads: 0, target: [6, 8, 12][randInt(r, 0, 2)] };
+      open.set(color, o);
+    }
+    o.last = pos;
+    o.beads++;
+    if (o.beads >= o.target) {
+      chunks.push({ first: o.first, color, beads: o.beads });
+      open.delete(color);
     }
   });
-  // group the chunk list back into boxes of one colour each
-  const boxesContent: number[][] = [];
-  let cur: number[] = [];
-  for (const color of chunks) {
-    if (cur.length && (cur[0] !== color || cur.length >= 12)) {
-      boxesContent.push(cur);
-      cur = [];
-    }
-    cur.push(color);
+  for (const [color, o] of open) chunks.push({ first: o.first, color, beads: o.beads });
+  chunks.sort((a, b) => a.first - b.first);
+  for (let i = 0; i < chunks.length; i++) {
+    const j = Math.min(chunks.length - 1, i + randInt(r, 0, window));
+    [chunks[i], chunks[j]] = [chunks[j], chunks[i]];
   }
-  if (cur.length) boxesContent.push(cur);
-  for (let i = boxesContent.length - 1; i > 0; i--) {
-    const j = randInt(r, 0, i);
-    [boxesContent[i], boxesContent[j]] = [boxesContent[j], boxesContent[i]];
+
+  // lay out the pile with the latest chunks at the bottom, then hand chunks out in tap order
+  const sizeOf = (beads: number): [number, number] => (beads <= 6 ? [2, 3] : beads <= 8 ? [2, 4] : [3, 4]);
+  const reversed = [...chunks].reverse();
+  const placed = layoutPile(reversed.map((c) => sizeOf(c.beads)), boardW, g.h + 1, 3, r);
+  const order = tapOrder(placed);
+  const queue = [...chunks];
+  const assigned = new Map<number, (typeof chunks)[number]>();
+  for (const id of order) {
+    const slots = placed[id].w * placed[id].h;
+    const k = queue.findIndex((c) => c.beads <= slots);
+    assigned.set(id, queue.splice(k >= 0 ? k : 0, 1)[0]);
   }
-  const sizes = boxesContent.map((c): [number, number] => (c.length <= 6 ? [2, 3] : c.length <= 8 ? [2, 4] : [3, 4]));
-  const top = g.h + 1;
-  const placed = layoutPile(sizes, boardW, top, 3, r);
-  const boxes: BoxDef[] = placed.map((p, i) => {
-    const content = [...boxesContent[i]];
-    while (content.length < p.w * p.h) content.push(-1);
-    return { ...p, frame: [], content, tint: boxesContent[i][0] };
+  const boxes: BoxDef[] = placed.map((p) => {
+    const c = assigned.get(p.id)!;
+    const [w, h] = c.beads > p.w * p.h ? sizeOf(c.beads) : [p.w, p.h];
+    const content = Array.from({ length: w * h }, (_, i) => (i < c.beads ? c.color : -1));
+    return { ...p, w, h, frame: [], content, tint: c.color };
   });
   const boardH = Math.max(...boxes.map((b) => b.y + b.h));
-  const biggest = Math.max(...boxesContent.map((c) => c.length));
   return {
     index,
     kind: 'picture',
@@ -254,6 +288,6 @@ function pictureLevel(index: number): LevelDef {
     boardH,
     palette: g.palette,
     boxes,
-    capacity: Math.max(30, biggest * 2),
+    capacity: Math.max(capacity, 12),
   };
 }

@@ -40,8 +40,20 @@ export function beadSprite(color: string, size: number): HTMLCanvasElement {
   hl.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = hl;
   g.fill();
+  // thin dark rim: keeps white/cream/pastel beads readable on light boxes and boards
+  g.beginPath();
+  g.arc(r, r, r * 0.92 - Math.max(0.5, size * 0.025), 0, Math.PI * 2);
+  g.strokeStyle = 'rgba(30,20,60,0.32)';
+  g.lineWidth = Math.max(1, size * 0.05);
+  g.stroke();
   sprites.set(key, c);
   return c;
+}
+
+/** Perceived brightness 0..1 of a #rrggbb colour. */
+function lum(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
 
 function shadeHex(hex: string, amt: number): string {
@@ -245,13 +257,25 @@ export class BoardView {
         const [cx, cy] = this.slotPos(-1, i);
         if (this.visualPic[i]) this.bead(cx, cy, L.palette[p.cells[i]], this.popPic[i], now, cs - 1);
         else {
-          g.fillStyle = '#e6e2f3';
+          // a cell can be filled once the cell below has (visually) landed
+          const open = i + p.w >= p.cells.length || this.visualPic[i + p.w] === 1;
+          g.fillStyle = open ? '#ffffff' : '#e3dff0';
           roundRect(g, cx - cs / 2 + 0.5, cy - cs / 2 + 0.5, cs - 1, cs - 1, cs * 0.2);
           g.fill();
-          g.fillStyle = shadeHex(L.palette[p.cells[i]], 0.55);
+          if (open) {
+            g.strokeStyle = 'rgba(123,77,255,0.45)';
+            g.lineWidth = 1.5;
+            g.stroke();
+          }
+          g.globalAlpha = open ? 1 : 0.55;
+          g.fillStyle = L.palette[p.cells[i]];
+          g.strokeStyle = 'rgba(30,20,60,0.35)';
+          g.lineWidth = 1;
           g.beginPath();
-          g.arc(cx, cy, cs * 0.16, 0, Math.PI * 2);
+          g.arc(cx, cy, cs * (open ? 0.22 : 0.15), 0, Math.PI * 2);
           g.fill();
+          g.stroke();
+          g.globalAlpha = 1;
         }
       }
     }
@@ -356,8 +380,10 @@ export class BoardView {
     g.fillStyle = 'rgba(30,20,70,0.22)';
     roundRect(g, x0 - pad, y0 - pad + cs * 0.25, w + pad * 2, h + pad * 2, cs * 0.35);
     g.fill();
-    const left = L.palette[d.frame.length ? d.frame[0] : d.tint];
-    const right = L.palette[d.frame.length ? d.frame[d.w - 1] : d.tint];
+    // source boxes hold beads of their own colour, so draw the box darker to make beads pop
+    const body = (hex: string) => (d.frame.length ? hex : shadeHex(hex, lum(hex) > 0.8 ? -0.42 : -0.3));
+    const left = body(L.palette[d.frame.length ? d.frame[0] : d.tint]);
+    const right = body(L.palette[d.frame.length ? d.frame[d.w - 1] : d.tint]);
     const grad = g.createLinearGradient(x0, 0, x0 + w, 0);
     grad.addColorStop(0, left);
     grad.addColorStop(0.5, left);
@@ -375,8 +401,12 @@ export class BoardView {
       const sx = x0 + (s % d.w) * cs + cs / 2, sy = y0 + Math.floor(s / d.w) * cs + cs / 2;
       if (b.state === 'full') {
         const c = b.content[s];
-        if (c >= 0) this.bead(sx, sy, L.palette[c], 0, now, cs * 0.9);
-        else this.socket(sx, sy, '#ffffff');
+        g.fillStyle = 'rgba(20,10,50,0.28)';
+        g.beginPath();
+        g.arc(sx, sy + cs * 0.04, cs * 0.45, 0, Math.PI * 2);
+        g.fill();
+        // an unused slot is just the empty dark hole (never a white socket that looks like a bead)
+        if (c >= 0) this.bead(sx, sy, L.palette[c], 0, now, cs * 0.86);
       } else if (d.frame.length) {
         if (this.visual[i][s]) this.bead(sx, sy, L.palette[d.frame[s]], this.popBox[i][s], now, cs * 0.9);
         else this.socket(sx, sy, L.palette[d.frame[s]]);

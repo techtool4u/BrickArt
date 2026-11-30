@@ -62,6 +62,21 @@ describe('Game rules', () => {
   });
 });
 
+describe('Picture levels', () => {
+  it('picture cells fill from the bottom up', () => {
+    const l = buildLevel(4);
+    const g = new Game(l);
+    const p = l.picture!;
+    // only bottom-row cells are open at the start
+    for (let i = 0; i < p.cells.length; i++) expect(g.cellOpen(i)).toBe(i >= p.cells.length - p.w);
+    const first = g.boxes.findIndex((b) => g.tappable(b) && g.fits(b));
+    g.tap(first);
+    for (let k = 0; k < 200; k++) g.step();
+    // every filled cell sits on the bottom row or on another filled cell
+    for (let i = 0; i < p.cells.length - p.w; i++) if (g.picture[i]) expect(g.picture[i + p.w]).toBe(1);
+  });
+});
+
 describe('Generated levels', () => {
   for (let i = 0; i < 30; i++) {
     it(`level ${i + 1} (${isPictureLevel(i) ? 'picture' : 'sorting'}) is consistent and beatable by careful play`, () => {

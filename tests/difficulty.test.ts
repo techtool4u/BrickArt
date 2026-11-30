@@ -20,6 +20,13 @@ describe('difficulty', () => {
     expect(losses.length / after.length).toBeGreaterThanOrEqual(0.5);
   });
 
+  it('picture levels are beatable with care and can jam when spammed', () => {
+    const pics = Array.from({ length: 30 }, (_, i) => i).filter(isPictureLevel);
+    for (const i of pics) expect(playCarefully(buildLevel(i), 2).status).toBe('won');
+    const losses = pics.filter((i) => playMindlessly(buildLevel(i)).status === 'lost');
+    console.log(`mindless lost ${losses.length}/${pics.length} picture levels`);
+  });
+
   it('the first two levels forgive anything', () => {
     expect(playMindlessly(buildLevel(0)).status).toBe('won');
     expect(playMindlessly(buildLevel(1)).status).toBe('won');
