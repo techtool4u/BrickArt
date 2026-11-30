@@ -1,43 +1,51 @@
-export interface Piece {
-  id: number;
-  /** index into LevelDef.palette */
-  color: number;
-  count: number;
-}
-
 /**
- * A tray on the board. Picture tiles (cover=false) tile the picture exactly and stay as the
- * painted picture when full. Crates (cover=true) sit on top (higher z), hide what is below them
- * and vanish when full.
+ * A box on the board. It starts FULL of content beads. Tapping it (when nothing covers it)
+ * pours the content onto the conveyor.
+ *  - Sorting box (frame.length > 0): it stays OPEN and accepts beads matching its frame colour
+ *    (per slot, so a box can be two-coloured); when every slot is filled it is DONE and vanishes,
+ *    uncovering the boxes below.
+ *  - Source box (frame.length === 0, picture levels): it is DONE as soon as it is emptied.
  */
-export interface TrayDef {
+export interface BoxDef {
   id: number;
+  /** position/size in slot units on the board grid */
   x: number;
   y: number;
   w: number;
   h: number;
+  /** stacking layer; higher covers lower */
   z: number;
-  cover: boolean;
-  /** palette index per slot, row-major, length w*h */
-  colors: number[];
+  /** frame colour per slot (palette index), row-major; empty for source boxes */
+  frame: number[];
+  /** content bead colour per slot (palette index) */
+  content: number[];
+  /** colour used to draw the box border */
+  tint: number;
+}
+
+/** Picture levels: a pixel-art grid that the conveyor fills; it is saved to the gallery. */
+export interface PictureDef {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** palette index per cell, row-major */
+  cells: number[];
 }
 
 export interface LevelDef {
   index: number; // 0-based position on the map
-  artId: string;
+  kind: 'normal' | 'hard' | 'boss' | 'picture';
   name: string;
-  /** picture size in cells */
-  w: number;
-  h: number;
+  /** art shown in the gallery (picture levels only) */
+  artId?: string;
+  picture?: PictureDef;
+  boardW: number;
+  boardH: number;
   palette: string[];
-  /** picture: palette index per cell, row-major, length w*h */
-  cells: number[];
-  trays: TrayDef[];
-  /** pool columns; index 0 is the top (tappable) piece */
-  columns: Piece[][];
+  boxes: BoxDef[];
   /** how many beads the conveyor can carry */
   capacity: number;
-  kind: 'normal' | 'hard' | 'boss';
 }
 
 export interface Bead {
@@ -45,12 +53,13 @@ export interface Bead {
   color: number;
 }
 
+/** A delivery target: a box slot, or (box === -1) a picture cell. */
 export type GameEvent =
-  | { type: 'tap'; column: number; piece: Piece; ready: boolean }
-  | { type: 'load'; beads: Bead[] }
-  | { type: 'deliver'; beadId: number; color: number; tray: number; slot: number }
+  | { type: 'tap'; box: number; ready: boolean }
+  | { type: 'load'; box: number; beads: { bead: Bead; slot: number }[] }
+  | { type: 'deliver'; beadId: number; color: number; box: number; slot: number }
   | { type: 'unload'; beadIds: number[] }
-  | { type: 'trayDone'; tray: number; cover: boolean }
+  | { type: 'boxDone'; box: number }
   | { type: 'combo'; combo: number; coins: number }
   | { type: 'won' }
   | { type: 'lost' };

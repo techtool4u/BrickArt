@@ -2,60 +2,193 @@ import { ARTS, COLORS, type Art } from './art';
 import { overlaps } from './engine';
 import { randInt, rng } from './rng';
 import { playCarefully, playMindlessly } from './solver';
-import type { LevelDef, Piece, TrayDef } from './types';
+import type { BoxDef, LevelDef } from './types';
+
+/** Bright, easy-to-tell-apart colours for sorting levels. */
+export const BOX_COLORS = ['#ef3b4f', '#3d8bff', '#ffd23f', '#2fc46a', '#ff8a3d', '#ff7ac0', '#9b6bff', '#33d1c9', '#f2f0f7'];
+
+/** Pictures used by picture levels (small enough to fill in a couple of minutes). */
+export const PICTURE_ARTS: Art[] = ARTS.filter((a) => Math.max(a.rows.length, a.rows[0].length) <= 16);
+
+/** Picture levels: level 5, then every 4th level (9, 13, 17, ...). */
+export function isPictureLevel(index: number): boolean {
+  return index >= 4 && (index - 4) % 4 === 0;
+}
+
+export function pictureArtFor(index: number): Art {
+  return PICTURE_ARTS[Math.floor((index - 4) / 4) % PICTURE_ARTS.length];
+}
+
+/** Picture-level number (0-based) -> level index. */
+export function pictureLevelIndex(n: number): number {
+  return 4 + n * 4;
+}
 
 export interface Tuning {
+  boxes: number;
+  colors: number;
+  layers: number;
   capacity: number;
-  minPiece: number;
-  maxPiece: number;
-  /** how far pieces can drift from the ideal order (higher = harder) */
+  /** how far contents drift from the ideal order (higher = harder) */
   window: number;
-  columns: number;
-  /** share of the picture hidden under the first layer of crates (0..1) */
-  coverage: number;
-  /** extra crates stacked on top of the first layer */
-  upper: number;
-  twoColorCrates: boolean;
+  twoColor: number; // chance a box is two-coloured
   kind: LevelDef['kind'];
 }
 
 /**
- * Difficulty curve. Levels 1-2: just the picture, roomy conveyor. Crates hide part of the
- * picture from level 3, crates stack on crates from level 6, two-colour crates from level 7,
- * and from level 10 almost the whole picture starts hidden. First Hard level is 15.
+ * Difficulty curve for sorting levels. L1: two boxes that swap colours. L2: four boxes.
+ * L3: boxes stacked on boxes. Two-coloured boxes from L7. First Hard level is 15.
  */
 export function tuningFor(index: number): Tuning {
-  const loop = Math.floor(index / ARTS.length); // after all art is used, replay harder
+  const loop = Math.floor(index / 40);
   const boss = (index + 1) % 10 === 0;
   const hard = !boss && (index + 1) % 5 === 0 && index >= 14;
-  const base = Math.min(index, 20) + loop * 4;
+  const base = Math.min(index, 30) + loop * 6;
+  const kind: LevelDef['kind'] = isPictureLevel(index) ? 'picture' : boss ? 'boss' : hard ? 'hard' : 'normal';
+  if (index === 0) return { boxes: 2, colors: 2, layers: 1, capacity: 12, window: 0, twoColor: 0, kind };
+  if (index === 1) return { boxes: 4, colors: 4, layers: 1, capacity: 18, window: 0, twoColor: 0, kind };
+  if (index === 2) return { boxes: 8, colors: 6, layers: 2, capacity: 20, window: 2, twoColor: 0, kind };
   return {
-    capacity: (index < 2 ? 30 : Math.max(12, 24 - base)) - (hard ? 2 : 0),
-    minPiece: index < 2 ? 3 : 2 + Math.min(2, Math.floor(base / 8)),
-    maxPiece: index < 2 ? 4 : 4 + Math.min(4, Math.floor(base / 4)),
-    window: index < 3 ? 0 : Math.min(4, Math.floor(base / 4)) + (hard ? 1 : 0),
-    columns: index < 2 ? 3 : index < 6 ? 4 : 5,
-    coverage: index < 2 ? 0 : index < 5 ? 0.35 : index < 9 ? 0.6 : Math.min(1, 0.8 + loop * 0.1),
-    upper: index < 5 ? 0 : Math.min(10, 1 + Math.floor((base - 5) / 2)) + (boss ? 3 : 0),
-    twoColorCrates: index >= 6,
-    kind: boss ? 'boss' : hard ? 'hard' : 'normal',
+    boxes: Math.min(22, 8 + Math.floor(base * 0.6)) + (boss ? 4 : 0),
+    colors: Math.min(BOX_COLORS.length, 5 + Math.floor(base / 4)),
+    layers: index < 8 ? 2 : 3,
+    capacity: Math.max(14, 22 - Math.floor(base / 3)) - (hard ? 2 : 0),
+    window: Math.min(10, 3 + Math.floor(base / 3)) + (hard ? 2 : 0),
+    twoColor: index < 6 ? 0 : Math.min(0.5, 0.15 + base * 0.02),
+    kind,
   };
 }
 
 const cache = new Map<number, LevelDef>();
 
 /**
- * Build level `index`. Each candidate is played by the careful reference player (solver.ts) at
- * fast and slow tapping speeds; unfair candidates are regenerated with relaxed settings.
+ * Build level `index`. Sorting levels are played by the careful reference player (solver.ts)
+ * at fast and slow tapping speeds and regenerated until they are fair.
  */
 export function buildLevel(index: number): LevelDef {
   const hit = cache.get(index);
   if (hit) return structuredClone(hit);
-  const art: Art = ARTS[index % ARTS.length];
-  const t = tuningFor(index);
-  const h = art.rows.length, w = art.rows[0].length;
+  const level = isPictureLevel(index) ? pictureLevel(index) : sortingLevel(index);
+  cache.set(index, structuredClone(level));
+  return level;
+}
 
-  // palette: only characters used by this art
+// ---------------------------------------------------------------------------------------------
+// layout
+
+/** Place `sizes` boxes in stacked layers inside an area of width `areaW`, starting at `top`. */
+function layoutPile(sizes: [number, number][], areaW: number, top: number, layers: number, r: () => number): Omit<BoxDef, 'frame' | 'content' | 'tint'>[] {
+  const out: Omit<BoxDef, 'frame' | 'content' | 'tint'>[] = [];
+  const perLayer = Math.ceil(sizes.length / layers);
+  let k = 0;
+  // bottom layer: tidy rows with 1-slot gaps
+  const bottom = sizes.slice(0, perLayer);
+  let x = 0, y = top, rowH = 0;
+  for (const [w, h] of bottom) {
+    if (x + w > areaW) {
+      x = 0;
+      y += rowH + 1;
+      rowH = 0;
+    }
+    out.push({ id: k++, x, y, w, h, z: 0 });
+    x += w + 1;
+    rowH = Math.max(rowH, h);
+  }
+  // upper layers: each box sits on a lower box, shifted a little so the one below peeks out
+  for (let i = perLayer; i < sizes.length; i++) {
+    const [w, h] = sizes[i];
+    const want = Math.min(layers - 1, 1 + Math.floor((i - perLayer) / perLayer));
+    const below = out.filter((b) => b.z === want - 1);
+    const pool = below.length ? below : out;
+    const base = pool[(i - perLayer) % pool.length];
+    const bx = Math.max(0, Math.min(areaW - w, base.x + randInt(r, -1, 1)));
+    const by = Math.max(top, base.y + randInt(r, -1, 1));
+    const rect = { x: bx, y: by, w, h };
+    // sit on top of whatever it overlaps
+    const zTop = out.filter((o) => overlaps(o, rect)).reduce((m, o) => Math.max(m, o.z + 1), 0);
+    out.push({ id: k++, ...rect, z: zTop });
+  }
+  return out;
+}
+
+/** The order boxes become tappable when the pile is cleared top-down. */
+function tapOrder(boxes: Pick<BoxDef, 'id' | 'x' | 'y' | 'w' | 'h' | 'z'>[]): number[] {
+  const done = new Set<number>();
+  const order: number[] = [];
+  while (done.size < boxes.length) {
+    const free = boxes.filter((b) => !done.has(b.id) && !boxes.some((u) => !done.has(u.id) && u.z > b.z && overlaps(u, b)));
+    free.sort((a, b) => b.z - a.z || a.y - b.y || a.x - b.x);
+    done.add(free[0].id);
+    order.push(free[0].id);
+  }
+  return order;
+}
+
+// ---------------------------------------------------------------------------------------------
+// sorting levels
+
+function sortingLevel(index: number): LevelDef {
+  const t = tuningFor(index);
+  const fair = (l: LevelDef) =>
+    playCarefully(l, 2).status === 'won' && playCarefully(l, 5).status === 'won' && (index >= 2 || playMindlessly(l).status === 'won');
+  let level = makeSorting(index, t, 0);
+  for (let attempt = 1; !fair(level) && attempt < 60; attempt++) {
+    // relax gradually: less disorder, then a longer conveyor
+    level = makeSorting(index, { ...t, window: Math.max(0, t.window - Math.floor(attempt / 6)), capacity: t.capacity + Math.floor(attempt / 15) * 4 }, attempt);
+  }
+  return level;
+}
+
+function makeSorting(index: number, t: Tuning, attempt: number): LevelDef {
+  const r = rng(5000 + index * 7919 + attempt * 104729);
+  const twoColor = Array.from({ length: t.boxes }, () => r() < t.twoColor);
+  const sizes = twoColor.map((two): [number, number] => (two ? [2, 3] : r() < 0.25 ? [2, 3] : [3, 2]));
+  const boardW = 7;
+  const placed = layoutPile(sizes, boardW, 0, t.layers, r);
+  const colors = Array.from({ length: t.colors }, (_, i) => i);
+
+  // frame colours: cycle through the colours so every colour is used
+  let c = randInt(r, 0, t.colors - 1);
+  const frames = placed.map((p, i) => {
+    const a = colors[c++ % t.colors];
+    const b = twoColor[i] ? colors[(c + randInt(r, 0, t.colors - 2)) % t.colors] : a;
+    const f: number[] = [];
+    for (let yy = 0; yy < p.h; yy++) for (let xx = 0; xx < p.w; xx++) f.push(xx < p.w / 2 ? a : b);
+    return f;
+  });
+
+  // contents: the frame tokens in tap order, locally shuffled, so each box mostly releases
+  // beads that boxes opened around the same time need
+  const order = tapOrder(placed);
+  const tokens = order.flatMap((id) => frames[id]);
+  for (let i = 0; i < tokens.length; i++) {
+    const j = Math.min(tokens.length - 1, i + randInt(r, 0, t.window + 3));
+    [tokens[i], tokens[j]] = [tokens[j], tokens[i]];
+  }
+  const content: number[][] = placed.map(() => []);
+  let k = 0;
+  for (const id of order) for (let s = 0; s < frames[id].length; s++) content[id].push(tokens[k++]);
+  // avoid boxes that would refill themselves: swap own-colour beads with a neighbour's
+  for (let oi = 0; oi < order.length; oi++) {
+    const id = order[oi];
+    for (let s = 0; s < content[id].length; s++) {
+      if (!frames[id].includes(content[id][s])) continue;
+      const other = order[(oi + 1) % order.length];
+      const j = content[other].findIndex((x) => !frames[id].includes(x) && !frames[other].includes(content[id][s]));
+      if (j >= 0) [content[id][s], content[other][j]] = [content[other][j], content[id][s]];
+    }
+  }
+
+  const boxes: BoxDef[] = placed.map((p, i) => ({ ...p, frame: frames[i], content: content[i], tint: frames[i][0] }));
+  const boardH = Math.max(...boxes.map((b) => b.y + b.h));
+  return { index, kind: t.kind, name: `Level ${index + 1}`, boardW, boardH, palette: BOX_COLORS.slice(0, t.colors), boxes, capacity: t.capacity };
+}
+
+// ---------------------------------------------------------------------------------------------
+// picture levels
+
+/** Palette + cells for an art (also used for gallery thumbnails). */
+export function artGrid(art: Art): { w: number; h: number; cells: number[]; palette: string[] } {
   const chars: string[] = [];
   const cells: number[] = [];
   for (const row of art.rows) {
@@ -67,145 +200,60 @@ export function buildLevel(index: number): LevelDef {
       cells.push(idx);
     }
   }
-  const palette = chars.map((c) => COLORS[c]);
-
-  const make = (attempt: number, window: number, capacity: number, coverage: number): LevelDef => {
-    const r = rng(1000 + index * 7919 + attempt * 104729);
-    const trays = [...tiles(w, h, cells), ...placeCrates(w, h, cells, palette.length, { ...t, coverage }, r)];
-    trays.forEach((tr, i) => (tr.id = i));
-    return { index, artId: art.id, name: art.name, w, h, palette, cells, trays, capacity, kind: t.kind, columns: dealPieces(trays, t, window, r) };
-  };
-  const fair = (l: LevelDef) =>
-    playCarefully(l, 2).status === 'won' && playCarefully(l, 5).status === 'won' && (index >= 2 || playMindlessly(l).status === 'won');
-
-  let level = make(0, t.window, t.capacity, t.coverage);
-  for (let attempt = 1; !fair(level) && attempt < 48; attempt++) {
-    // gradually relax: less disorder, a longer conveyor, then less of the picture hidden
-    const window = Math.max(0, t.window - Math.floor(attempt / 8));
-    const capacity = t.capacity + Math.floor(attempt / 12) * 4;
-    const coverage = Math.max(0, t.coverage - Math.floor(attempt / 16) * 0.2);
-    level = make(attempt, window, capacity, coverage);
-  }
-  cache.set(index, structuredClone(level));
-  return level;
+  return { w: art.rows[0].length, h: art.rows.length, cells, palette: chars.map((c) => COLORS[c]) };
 }
 
-/** Split a length into chunks of `size` (a short remainder is merged into the last chunk). */
-function chunks(len: number, size: number): [number, number][] {
-  const out: [number, number][] = [];
-  for (let s = 0; s < len; s += size) out.push([s, Math.min(size, len - s)]);
-  if (out.length > 1 && out[out.length - 1][1] < 2) {
-    const last = out.pop()!;
-    out[out.length - 1][1] += last[1];
-  }
-  return out;
-}
-
-/** Picture tiles: multi-colour trays that cover the picture exactly. */
-function tiles(w: number, h: number, cells: number[]): TrayDef[] {
-  const size = Math.max(w, h) <= 10 ? 3 : 4;
-  const out: TrayDef[] = [];
-  for (const [y, th] of chunks(h, size)) {
-    for (const [x, tw] of chunks(w, size)) {
-      const colors: number[] = [];
-      for (let yy = y; yy < y + th; yy++) for (let xx = x; xx < x + tw; xx++) colors.push(cells[yy * w + xx]);
-      out.push({ id: 0, x, y, w: tw, h: th, z: 0, cover: false, colors });
-    }
-  }
-  return out;
-}
-
-/**
- * Crates. Layer 1 tiles part of the picture (`coverage`) with 2x2..4x4 crates; `upper` more
- * crates are stacked on top of those. Crate colours are drawn from the picture's colours.
- */
-function placeCrates(w: number, h: number, cells: number[], nColors: number, t: Tuning, r: () => number): TrayDef[] {
-  const freq = Array.from({ length: nColors }, (_, c) => cells.filter((x) => x === c).length);
-  const pickColor = () => {
-    let k = r() * cells.length;
-    for (let c = 0; c < nColors; c++) if ((k -= freq[c]) < 0) return c;
-    return 0;
-  };
-  const crate = (x: number, y: number, cw: number, ch: number, z: number): TrayDef => {
-    const a = pickColor();
-    let b = a;
-    if (t.twoColorCrates && r() < 0.5) for (let k = 0; k < 4 && b === a; k++) b = pickColor();
-    const colors: number[] = [];
-    for (let yy = 0; yy < ch; yy++) for (let xx = 0; xx < cw; xx++) colors.push(xx < cw / 2 ? a : b);
-    return { id: 0, x, y, w: cw, h: ch, z, cover: true, colors };
-  };
-  const out: TrayDef[] = [];
-  // bigger pictures get bigger crates so the board stays readable
-  const [lo, hi] = Math.max(w, h) > 14 ? [3, 4] : [2, 3];
-  const size = () => randInt(r, lo, hi);
-  if (t.coverage > 0) {
-    let y = 0;
-    while (y < h) {
-      const ch = Math.min(size(), h - y);
-      let x = 0;
-      while (x < w) {
-        const cw = Math.min(size(), w - x);
-        if (r() < t.coverage) out.push(crate(x, y, cw, ch, 1));
-        x += cw;
-      }
-      y += ch;
-    }
-  }
-  for (let i = 0; i < t.upper && out.length; i++) {
-    const base = out[randInt(r, 0, out.length - 1)];
-    const cw = size(), ch = size();
-    const x = Math.max(0, Math.min(w - cw, base.x + randInt(r, -1, 1)));
-    const y = Math.max(0, Math.min(h - ch, base.y + randInt(r, -1, 1)));
-    const probe: TrayDef = { id: 0, x, y, w: cw, h: ch, z: 0, cover: true, colors: [] };
-    const below = out.filter((o) => overlaps(o, probe)).reduce((m, o) => Math.max(m, o.z), 0);
-    out.push(crate(x, y, cw, ch, below + 1));
-  }
-  return out;
-}
-
-/**
- * Order in which slots become fillable when trays are finished one by one (crates top-down,
- * then tiles bottom-up); cut that order into same-colour pieces and deal them into columns.
- */
-function dealPieces(trays: TrayDef[], t: Tuning, window: number, r: () => number): Piece[][] {
-  const done = new Set<number>();
-  const exposed = (tr: TrayDef) => !done.has(tr.id) && !trays.some((u) => u.cover && !done.has(u.id) && u.z > tr.z && overlaps(u, tr));
-  const seq: number[] = [];
-  while (done.size < trays.length) {
-    const open = trays.filter(exposed);
-    open.sort((a, b) => Number(b.cover) - Number(a.cover) || b.z - a.z || b.y - a.y || a.x - b.x);
-    seq.push(...open[0].colors);
-    done.add(open[0].id);
-  }
-
-  const gap = 12;
-  const open = new Map<number, { first: number; last: number; count: number; target: number }>();
-  const pieces: { first: number; color: number; count: number }[] = [];
-  seq.forEach((color, pos) => {
-    let o = open.get(color);
-    if (o && pos - o.last > gap) {
-      pieces.push({ first: o.first, color, count: o.count });
-      o = undefined;
-    }
-    if (!o) {
-      o = { first: pos, last: pos, count: 0, target: randInt(r, t.minPiece, t.maxPiece) };
-      open.set(color, o);
-    }
-    o.last = pos;
-    o.count++;
-    if (o.count >= o.target) {
-      pieces.push({ first: o.first, color, count: o.count });
-      open.delete(color);
+function pictureLevel(index: number): LevelDef {
+  const art = pictureArtFor(index);
+  const g = artGrid(art);
+  const r = rng(9000 + index * 7919);
+  const boardW = Math.max(g.w, 8);
+  const px = Math.floor((boardW - g.w) / 2);
+  // one-colour source boxes holding exactly the picture's beads
+  const counts = g.palette.map((_, c) => g.cells.filter((x) => x === c).length);
+  const chunks: number[] = [];
+  counts.forEach((n, color) => {
+    while (n > 0) {
+      const size = Math.min(n, randInt(r, 6, 12));
+      for (let i = 0; i < size; i++) chunks.push(color);
+      n -= size;
     }
   });
-  for (const [color, o] of open) pieces.push({ first: o.first, color, count: o.count });
-  pieces.sort((a, b) => a.first - b.first);
-
-  for (let i = 0; i < pieces.length; i++) {
-    const j = Math.min(pieces.length - 1, i + randInt(r, 0, window));
-    [pieces[i], pieces[j]] = [pieces[j], pieces[i]];
+  // group the chunk list back into boxes of one colour each
+  const boxesContent: number[][] = [];
+  let cur: number[] = [];
+  for (const color of chunks) {
+    if (cur.length && (cur[0] !== color || cur.length >= 12)) {
+      boxesContent.push(cur);
+      cur = [];
+    }
+    cur.push(color);
   }
-  const columns: Piece[][] = Array.from({ length: t.columns }, () => []);
-  pieces.forEach((p, i) => columns[i % t.columns].push({ id: i, color: p.color, count: p.count }));
-  return columns;
+  if (cur.length) boxesContent.push(cur);
+  for (let i = boxesContent.length - 1; i > 0; i--) {
+    const j = randInt(r, 0, i);
+    [boxesContent[i], boxesContent[j]] = [boxesContent[j], boxesContent[i]];
+  }
+  const sizes = boxesContent.map((c): [number, number] => (c.length <= 6 ? [2, 3] : c.length <= 8 ? [2, 4] : [3, 4]));
+  const top = g.h + 1;
+  const placed = layoutPile(sizes, boardW, top, 3, r);
+  const boxes: BoxDef[] = placed.map((p, i) => {
+    const content = [...boxesContent[i]];
+    while (content.length < p.w * p.h) content.push(-1);
+    return { ...p, frame: [], content, tint: boxesContent[i][0] };
+  });
+  const boardH = Math.max(...boxes.map((b) => b.y + b.h));
+  const biggest = Math.max(...boxesContent.map((c) => c.length));
+  return {
+    index,
+    kind: 'picture',
+    name: art.name,
+    artId: art.id,
+    picture: { x: px, y: 0, w: g.w, h: g.h, cells: g.cells },
+    boardW,
+    boardH,
+    palette: g.palette,
+    boxes,
+    capacity: Math.max(30, biggest * 2),
+  };
 }

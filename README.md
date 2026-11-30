@@ -1,24 +1,25 @@
 # Mosaic Rush (BrickArt prototype)
 
-A color-sorting puzzle with a hidden picture, for **Android, iOS and Web**, with ads and in-app
-purchases built in. Send beads around a conveyor to fill the trays in a pile. Clear the crates
-to uncover the picture, and don't jam the conveyor!
+A color-sorting box puzzle with collectible pixel-art pictures, for **Android, iOS and Web**, with
+ads and in-app purchases built in. Tap boxes to send their beads around a conveyor into the box of
+the right color. Clear the pile, finish the pictures, and don't jam the conveyor!
 
 Design, monetization and marketing plan: [`docs/GAME_DESIGN.md`](docs/GAME_DESIGN.md) ·
 UI mockups: [`docs/mockups/`](docs/mockups) · Prototype screenshots: [`docs/screenshots/`](docs/screenshots)
 
-| Home | Gameplay | Win (rewarded ×3) | Fail (continue offers) |
+| Sorting level | Picture level | Win (rewarded ×3) | Jam (continue offers) |
 |---|---|---|---|
-| ![](docs/screenshots/home.png) | ![](docs/screenshots/game.png) | ![](docs/screenshots/win.png) | ![](docs/screenshots/fail.png) |
+| ![](docs/screenshots/game.png) | ![](docs/screenshots/picture.png) | ![](docs/screenshots/win.png) | ![](docs/screenshots/fail.png) |
 
 ## What's in the prototype
 
-- **Core loop:** each level is a **pile of trays**. The hidden picture is split into multi-color *tiles* at the bottom, with 1- or 2-color *crates* stacked on top. Only uncovered trays accept beads. Tap a piece and its beads ride the **conveyor** around the pile, then drop into matching open slots. A full crate vanishes and uncovers what's below it; a full tile becomes part of the picture. The conveyor has limited space: if it fills with beads that fit nowhere, it **jams** and you lose.
-- **Gentle start:** levels 1–2 are just the picture with a roomy conveyor (30). Crates appear from level 3, crates stacked on crates from level 6, two-color crates from level 7, and from level 10 almost the whole picture starts hidden. The first Hard level is 15.
-- **Fair levels:** every generated level is played by a reference "careful player" bot (`src/game/solver.ts`) at fast and slow tapping speeds before it is shipped, and regenerated if the bot can't win. Tests also check that mindless tapping loses most later levels.
+- **Core loop:** each level is a pile of **boxes**. A box has a frame color and is full of beads of *other* colors. Tap an uncovered box: its beads ride the **conveyor** around the board, and the emptied box now waits for beads of **its frame color**. When it's full, it clears and uncovers the boxes underneath. Some boxes are two-color, split down the middle. The conveyor has limited space (the counter on the loader). If it fills with beads that have no open box to go to, it **jams** and you lose.
+- **Picture levels** (level 5, then every 4th level): one-color boxes pour their beads into a pixel-art picture. Each finished picture goes to your **gallery**. The daily puzzle is a picture level too.
+- **Gentle start:** level 1 is two boxes that swap colors, level 2 is four boxes, level 3 brings stacking, two-color boxes come from level 7, and the first Hard level is 15.
+- **Fair levels:** every sorting level is played by a reference "careful player" bot (`src/game/solver.ts`) at fast and slow tapping speeds before it is used, and regenerated if the bot can't win. Tests also check that mindless tapping jams most later levels.
 - Combos, 3-star rating, 1×/2×/3× speed, coaching tips on the first levels.
-- **19 original pixel-art pictures** (hand-made plus procedural). After those, the levels repeat with harder settings, so they never run out. Every 5th level is *Hard* and every 10th is a *Boss*.
-- **Boosters:** Magnet (pulls beads that fit nowhere off the conveyor), Shuffle, +5 Belt (more conveyor space), Paint (fills 12 open slots instantly).
+- **Original pixel-art pictures** for the picture levels and gallery. Sorting levels are generated without end and get harder; every 5th level from 15 is *Hard* and every 10th is a *Boss*.
+- **Boosters:** Shuffle (mixes the beads in all uncovered boxes), +5 Belt (more conveyor space), Fill (fills 6 open slots instantly).
 - **Meta:** level map, lives with a refill timer, coins, daily login streak, Daily Puzzle (2× rewards), Gallery with albums and image sharing.
 - **Ads** (see below) and a **prototype shop** (Starter Pack, No Ads, Rescue Pack, coin packs). Purchases are simulated.
 - Haptics (Capacitor) and synthesized sound effects. No audio files are needed.

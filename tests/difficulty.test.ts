@@ -1,39 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import { buildLevel, isPictureLevel } from '../src/game/levels';
 import { playCarefully, playMindlessly } from '../src/game/solver';
-import { buildLevel } from '../src/game/levels';
-import { ARTS } from '../src/game/art';
 
-/**
- * Difficulty guard-rails. One engine `step` launches one bead; a player taps roughly every
- * `tapEvery` steps.
- *  - "spammer": taps the first available card as fast as possible, without thinking.
- *  - "thinker": only taps a piece whose colour can be placed now and isn't already over-stocked
- *    in the tray; when none qualifies, waits for the tray to drain before tapping anything.
- * The tray only matters if spamming fails while thinking succeeds.
- */
-function simulate(index: number, strategy: 'spammer' | 'thinker') {
-  const lvl = buildLevel(index);
-  return (strategy === 'thinker' ? playCarefully(lvl) : playMindlessly(lvl)).status;
-}
-
-const LEVELS = Array.from({ length: ARTS.length * 2 }, (_, i) => i);
+/** The conveyor only matters if careful play wins while mindless tapping usually jams. */
+const SORTING = Array.from({ length: 30 }, (_, i) => i).filter((i) => !isPictureLevel(i));
 
 describe('difficulty', () => {
-  it('a thinking player can beat every level', () => {
-    const lost = LEVELS.filter((i) => simulate(i, 'thinker') !== 'won');
-    expect(lost.map((i) => i + 1)).toEqual([]);
+  it('a careful player beats every sorting level at fast and slow tapping speeds', () => {
+    for (const speed of [2, 5]) {
+      const lost = SORTING.filter((i) => playCarefully(buildLevel(i), speed).status !== 'won');
+      expect(lost.map((i) => i + 1)).toEqual([]);
+    }
   });
 
-  it('mindless fast tapping fails on most levels after the tutorial', () => {
-    const after = LEVELS.filter((i) => i >= 3);
-    const spamLosses = after.filter((i) => simulate(i, 'spammer') === 'lost');
-    // report for tuning
-    console.log(`spammer lost ${spamLosses.length}/${after.length} levels`);
-    expect(spamLosses.length / after.length).toBeGreaterThanOrEqual(0.6);
+  it('mindless fast tapping jams on most sorting levels after the tutorial', () => {
+    const after = SORTING.filter((i) => i >= 5);
+    const losses = after.filter((i) => playMindlessly(buildLevel(i)).status === 'lost');
+    console.log(`mindless lost ${losses.length}/${after.length} sorting levels from level 6`);
+    expect(losses.length / after.length).toBeGreaterThanOrEqual(0.5);
   });
 
-  it('the first two tutorial levels are forgiving', () => {
-    expect(simulate(0, 'spammer')).toBe('won');
-    expect(simulate(1, 'spammer')).toBe('won');
+  it('the first two levels forgive anything', () => {
+    expect(playMindlessly(buildLevel(0)).status).toBe('won');
+    expect(playMindlessly(buildLevel(1)).status).toBe('won');
   });
 });

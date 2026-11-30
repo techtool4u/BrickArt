@@ -1,86 +1,87 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game/engine';
-import { buildLevel } from '../src/game/levels';
-import { ARTS } from '../src/game/art';
+import { buildLevel, isPictureLevel } from '../src/game/levels';
 import { playCarefully } from '../src/game/solver';
 import type { LevelDef } from '../src/game/types';
 
-/** 2x2 picture tile (all blue) under a 2x1 red crate; conveyor holds `capacity` beads. */
-function tiny(capacity: number, columns: LevelDef['columns']): LevelDef {
+/** Level 1 shape: box A (frame 0) holds colour 1, box B (frame 1) holds colour 0. */
+function swap(capacity: number): LevelDef {
   return {
-    index: 0, artId: 't', name: 't', w: 2, h: 2, palette: ['#f00', '#00f'], cells: [1, 1, 1, 1],
-    trays: [
-      { id: 0, x: 0, y: 0, w: 2, h: 2, z: 0, cover: false, colors: [1, 1, 1, 1] },
-      { id: 1, x: 0, y: 0, w: 2, h: 1, z: 1, cover: true, colors: [0, 0] },
+    index: 0, kind: 'normal', name: 't', boardW: 7, boardH: 5, palette: ['#f00', '#00f'], capacity,
+    boxes: [
+      { id: 0, x: 0, y: 0, w: 3, h: 2, z: 0, frame: [0, 0, 0, 0, 0, 0], content: [1, 1, 1, 1, 1, 1], tint: 0 },
+      { id: 1, x: 0, y: 3, w: 3, h: 2, z: 0, frame: [1, 1, 1, 1, 1, 1], content: [0, 0, 0, 0, 0, 0], tint: 1 },
     ],
-    columns, capacity, kind: 'normal',
   };
 }
 
 describe('Game rules', () => {
-  it('covered trays accept nothing until the crate on top is filled', () => {
-    const g = new Game(tiny(10, [[{ id: 0, color: 1, count: 4 }], [{ id: 1, color: 0, count: 2 }]]));
-    expect(g.canDeliver(1)).toBe(false);
-    expect(g.canDeliver(0)).toBe(true);
-    g.tap(1);
-    const ev = [...g.step(), ...g.step()];
-    expect(ev.some((e) => e.type === 'trayDone' && e.cover)).toBe(true);
-    expect(g.canDeliver(1)).toBe(true);
-  });
-
-  it('jams when the conveyor holds only undeliverable beads and nothing else fits', () => {
-    const g = new Game(tiny(4, [[{ id: 0, color: 1, count: 4 }], [{ id: 1, color: 0, count: 2 }]]));
-    const ev = g.tap(0); // 4 blue beads, tile still covered, no room for the red piece
-    expect(ev.some((e) => e.type === 'lost')).toBe(true);
-  });
-
-  it('a longer conveyor (continue) revives and the level can be won', () => {
-    const g = new Game(tiny(4, [[{ id: 0, color: 1, count: 4 }], [{ id: 1, color: 0, count: 2 }]]));
+  it('tapping a box pours its beads onto the conveyor and opens it for its frame colour', () => {
+    const g = new Game(swap(12));
     g.tap(0);
-    expect(g.addCapacity(5)).toBe(true);
-    expect(g.status).toBe('playing');
+    expect(g.belt.length).toBe(6);
+    expect(g.boxes[0].state).toBe('open');
+    expect(g.canDeliver(0)).toBe(true);
+    expect(g.canDeliver(1)).toBe(false);
+  });
+
+  it('two boxes swap colours and the level is won', () => {
+    const g = new Game(swap(12));
+    g.tap(0);
     g.tap(1);
-    for (let i = 0; i < 20 && g.status === 'playing'; i++) g.step();
+    for (let i = 0; i < 40 && g.status === 'playing'; i++) g.step();
     expect(g.status).toBe('won');
   });
 
-  it('magnet returns stuck beads to the pool', () => {
-    const g = new Game(tiny(4, [[{ id: 0, color: 1, count: 4 }], [{ id: 1, color: 0, count: 2 }]]));
-    g.tap(0);
-    const ev = g.magnet();
-    expect(ev[0].type === 'unload' && ev[0].beadIds.length).toBe(4);
-    expect(g.belt.length).toBe(0);
+  it('a box only taps when all its beads fit; jam when nothing can move', () => {
+    const g = new Game(swap(6));
+    g.tap(0); // 6 beads of colour 1, nowhere to go, conveyor full
+    expect(g.tap(1)).toEqual([]);
+    expect(g.status).toBe('lost');
+    expect(g.addCapacity(6)).toBe(true);
     expect(g.status).toBe('playing');
+    g.tap(1);
+    for (let i = 0; i < 40 && g.status === 'playing'; i++) g.step();
+    expect(g.status).toBe('won');
   });
 
-  it('paint keeps the bead invariant', () => {
-    const g = new Game(buildLevel(5));
-    g.paint(15);
+  it('covered boxes cannot be tapped until the box on top is done', () => {
+    const l = swap(12);
+    l.boxes[1] = { ...l.boxes[1], y: 0, z: 1 };
+    const g = new Game(l);
+    expect(g.tappable(g.boxes[0])).toBe(false);
+    expect(g.tappable(g.boxes[1])).toBe(true);
+  });
+
+  it('fill booster keeps the bead invariant', () => {
+    const g = new Game(buildLevel(3));
+    const first = g.boxes.findIndex((b) => g.tappable(b) && g.fits(b));
+    g.tap(first);
+    g.fillSlots(4);
     g.level.palette.forEach((_, c) => expect(g.beadsLeft(c)).toBe(g.emptySlots(c)));
   });
 });
 
 describe('Generated levels', () => {
-  const count = ARTS.length * 2;
-  for (let i = 0; i < count; i++) {
-    it(`level ${i + 1} is consistent and beatable by careful play`, () => {
+  for (let i = 0; i < 30; i++) {
+    it(`level ${i + 1} (${isPictureLevel(i) ? 'picture' : 'sorting'}) is consistent and beatable by careful play`, () => {
       const lvl = buildLevel(i);
       const g = new Game(lvl);
       lvl.palette.forEach((_, c) => expect(g.beadsLeft(c)).toBe(g.emptySlots(c)));
-      // picture tiles cover every picture cell exactly once
-      const covered = new Array(lvl.w * lvl.h).fill(0);
-      for (const t of lvl.trays.filter((t) => !t.cover)) for (let y = t.y; y < t.y + t.h; y++) for (let x = t.x; x < t.x + t.w; x++) covered[y * lvl.w + x]++;
-      expect(covered.every((n) => n === 1)).toBe(true);
       expect(playCarefully(lvl).status).toBe('won');
     });
   }
 
-  it('first two levels have no crates and a roomy conveyor', () => {
-    for (const i of [0, 1]) {
-      const l = buildLevel(i);
-      expect(l.trays.some((t) => t.cover)).toBe(false);
-      expect(l.capacity).toBeGreaterThanOrEqual(28);
-    }
-    expect(buildLevel(2).trays.some((t) => t.cover)).toBe(true);
+  it('starts simple: 2 boxes, then 4, then stacking', () => {
+    expect(buildLevel(0).boxes.length).toBe(2);
+    expect(buildLevel(1).boxes.length).toBe(4);
+    expect(buildLevel(1).boxes.every((b) => b.z === 0)).toBe(true);
+    expect(buildLevel(2).boxes.some((b) => b.z > 0)).toBe(true);
+  });
+
+  it('picture levels start at level 5 and come every 4 levels', () => {
+    expect([4, 8, 12].every(isPictureLevel)).toBe(true);
+    expect([0, 1, 2, 3, 5, 9].some(isPictureLevel)).toBe(false);
+    expect(buildLevel(4).picture).toBeTruthy();
   });
 });

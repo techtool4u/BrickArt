@@ -1,8 +1,8 @@
 import type { Game } from '../game/engine';
-import type { Bead, LevelDef } from '../game/types';
+import type { Bead } from '../game/types';
 
 interface Flight {
-  tray: number;
+  box: number; // -1 = picture cell
   slot: number;
   color: number;
   start: number;
@@ -10,8 +10,14 @@ interface Flight {
   dur: number;
 }
 
+interface SocketBead {
+  bead: Bead;
+  enter: number;
+  from: [number, number];
+}
+
 const sprites = new Map<string, HTMLCanvasElement>();
-function beadSprite(color: string, size: number): HTMLCanvasElement {
+export function beadSprite(color: string, size: number): HTMLCanvasElement {
   const key = color + size;
   let c = sprites.get(key);
   if (c) return c;
@@ -21,7 +27,7 @@ function beadSprite(color: string, size: number): HTMLCanvasElement {
   const r = size / 2;
   g.fillStyle = color;
   g.beginPath();
-  g.arc(r, r, r * 0.94, 0, Math.PI * 2);
+  g.arc(r, r, r * 0.92, 0, Math.PI * 2);
   g.fill();
   const shade = g.createLinearGradient(0, 0, 0, size);
   shade.addColorStop(0.55, 'rgba(0,0,0,0)');
@@ -38,68 +44,110 @@ function beadSprite(color: string, size: number): HTMLCanvasElement {
   return c;
 }
 
-/** Darken (amt<0) or lighten (amt>0) a #rrggbb colour. */
 function shadeHex(hex: string, amt: number): string {
   const n = parseInt(hex.slice(1), 16);
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)));
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
 /**
- * Canvas renderer: the pile of trays (picture tiles + stacked crates) and the conveyor ring
- * around it with one socket per bead of capacity. Beads hop from their socket into a slot.
+ * Canvas renderer: picture grid (picture levels), the pile of boxes and the conveyor ring
+ * around everything, with one socket per bead of capacity.
  */
 export class BoardView {
   readonly canvas = document.createElement('canvas');
   private g = this.canvas.getContext('2d')!;
   private game!: Game;
-  private level!: LevelDef;
-  /** what has visually landed, per tray */
-  private visual: Uint8Array[] = [];
-  private popAt: Float64Array[] = [];
-  private vanishAt: number[] = [];
-  private sockets: (Bead | null)[] = [];
-  private flights: Flight[] = [];
-  private size = 300;
+  private vw = 300;
+  private vh = 300;
   private dpr = 1;
   private cs = 10;
   private bx = 0;
   private by = 0;
   private ring = { x: 0, y: 0, w: 0, h: 0 };
+  private sockets: (SocketBead | null)[] = [];
+  private flights: Flight[] = [];
+  private visual: Uint8Array[] = [];
+  private visualPic = new Uint8Array(0);
+  private popBox: Float64Array[] = [];
+  private popPic = new Float64Array(0);
+  private vanishAt: number[] = [];
   speed = 1;
+  /** highlight boxes worth tapping (tutorial) */
+  hint = false;
   onLand?: () => void;
+  onTap?: (box: number) => void;
+
+  constructor() {
+    this.canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const r = this.canvas.getBoundingClientRect();
+      const box = this.boxAt(e.clientX - r.left, e.clientY - r.top);
+      if (box >= 0) this.onTap?.(box);
+    });
+  }
 
   setGame(game: Game) {
     this.game = game;
-    this.level = game.level;
-    this.visual = game.trays.map((t) => new Uint8Array(t.def.colors.length));
-    this.popAt = game.trays.map((t) => new Float64Array(t.def.colors.length));
-    this.vanishAt = game.trays.map(() => 0);
+    this.visual = game.boxes.map((b) => new Uint8Array(b.def.frame.length));
+    this.popBox = game.boxes.map((b) => new Float64Array(b.def.frame.length));
+    this.visualPic = new Uint8Array(game.picture.length);
+    this.popPic = new Float64Array(game.picture.length);
+    this.vanishAt = game.boxes.map(() => 0);
     this.sockets = Array.from({ length: game.capacity }, () => null);
     this.flights = [];
     this.layout();
   }
 
-  resize(size: number) {
-    this.size = Math.max(160, Math.floor(size));
+  /** Fit the board into a w×h area (CSS px). */
+  resize(w: number, h: number) {
+    const L = this.game.level;
+    const unitsW = L.boardW + 3.2, unitsH = L.boardH + 3.6;
+    this.cs = Math.max(6, Math.floor(Math.min(w / unitsW, h / unitsH)));
+    this.vw = Math.ceil(unitsW * this.cs);
+    this.vh = Math.ceil(unitsH * this.cs);
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
-    this.canvas.width = this.canvas.height = this.size * this.dpr;
-    this.canvas.style.width = this.canvas.style.height = this.size + 'px';
-    if (this.level) this.layout();
+    this.canvas.width = this.vw * this.dpr;
+    this.canvas.height = this.vh * this.dpr;
+    this.canvas.style.width = this.vw + 'px';
+    this.canvas.style.height = this.vh + 'px';
+    this.layout();
   }
 
   private layout() {
-    const { w, h } = this.level;
-    const frame = Math.round(this.size * 0.1);
-    this.cs = Math.floor((this.size - frame * 2) / Math.max(w, h));
-    this.bx = Math.round((this.size - this.cs * w) / 2);
-    this.by = Math.round((this.size - this.cs * h) / 2);
-    const off = frame * 0.55;
-    this.ring = { x: this.bx - off, y: this.by - off, w: this.cs * w + off * 2, h: this.cs * h + off * 2 };
+    const L = this.game.level;
+    this.bx = Math.round((this.vw - L.boardW * this.cs) / 2);
+    this.by = Math.round((this.vh - L.boardH * this.cs) / 2 + this.cs * 0.2);
+    const off = this.cs * 1.05;
+    this.ring = { x: this.bx - off, y: this.by - off, w: L.boardW * this.cs + off * 2, h: L.boardH * this.cs + off * 2 };
   }
 
   get busy() {
-    return this.flights.length > 0 || this.vanishAt.some((t, i) => t > 0 && performance.now() - t < 350 && this.game.trays[i].def.cover);
+    const now = performance.now();
+    return this.flights.length > 0 || this.vanishAt.some((t) => t > 0 && now - t < 380);
+  }
+
+  private boxAt(px: number, py: number): number {
+    const order = this.game.boxes.map((_, i) => i).sort((a, b) => this.game.boxes[b].def.z - this.game.boxes[a].def.z);
+    for (const i of order) {
+      const b = this.game.boxes[i];
+      if (b.state === 'done') continue;
+      const d = b.def;
+      const x = this.bx + d.x * this.cs, y = this.by + d.y * this.cs;
+      if (px >= x - 4 && px <= x + d.w * this.cs + 4 && py >= y - 4 && py <= y + d.h * this.cs + 4) return i;
+    }
+    return -1;
   }
 
   // ---------------- conveyor ----------------
@@ -118,249 +166,262 @@ export class BoardView {
   }
 
   private socketPos(k: number, now: number): [number, number] {
-    const P = this.perim();
-    return this.ringPoint((k / this.sockets.length) * P + (now / 40) * this.speed);
+    return this.ringPoint((k / this.sockets.length) * this.perim() + this.ring.w / 2 + (now / 30) * this.speed);
   }
 
-  load(beads: Bead[]) {
+  private slotPos(box: number, slot: number): [number, number] {
+    const L = this.game.level;
+    const cs = this.cs;
+    if (box < 0) {
+      const p = L.picture!;
+      return [this.bx + (p.x + (slot % p.w)) * cs + cs / 2, this.by + (p.y + Math.floor(slot / p.w)) * cs + cs / 2];
+    }
+    const d = L.boxes[box];
+    return [this.bx + (d.x + (slot % d.w)) * cs + cs / 2, this.by + (d.y + Math.floor(slot / d.w)) * cs + cs / 2];
+  }
+
+  syncCapacity() {
     while (this.sockets.length < this.game.capacity) this.sockets.push(null);
-    for (const b of beads) {
+  }
+
+  load(box: number, beads: { bead: Bead; slot: number }[], now: number) {
+    this.syncCapacity();
+    for (const { bead, slot } of beads) {
       const k = this.sockets.indexOf(null);
-      if (k >= 0) this.sockets[k] = b;
+      if (k >= 0) this.sockets[k] = { bead, enter: now, from: this.slotPos(box, slot) };
     }
   }
 
   unload(ids: number[]) {
-    this.sockets = this.sockets.map((s) => (s && ids.includes(s.id) ? null : s));
+    this.sockets = this.sockets.map((s) => (s && ids.includes(s.bead.id) ? null : s));
   }
 
-  deliver(beadId: number, tray: number, slot: number, color: number, now: number) {
-    const k = this.sockets.findIndex((s) => s?.id === beadId);
-    const from = k >= 0 ? this.socketPos(k, now) : this.launcher();
+  deliver(beadId: number, box: number, slot: number, color: number, now: number) {
+    const k = this.sockets.findIndex((s) => s?.bead.id === beadId);
+    const from = k >= 0 ? this.socketPos(k, now) : [this.ring.x + this.ring.w / 2, this.ring.y] as [number, number];
     if (k >= 0) this.sockets[k] = null;
-    this.flights.push({ tray, slot, color, start: now, from, dur: (k >= 0 ? 260 : 380) / this.speed });
+    this.flights.push({ box, slot, color, start: now, from, dur: (k >= 0 ? 240 : 380) / this.speed });
   }
 
-  private launcher(): [number, number] {
-    return [this.ring.x + this.ring.w / 2, this.ring.y];
-  }
-
-  private slotCenter(tray: number, slot: number): [number, number] {
-    const d = this.level.trays[tray];
-    return [this.bx + (d.x + (slot % d.w)) * this.cs + this.cs / 2, this.by + (d.y + Math.floor(slot / d.w)) * this.cs + this.cs / 2];
+  boxDone(box: number, now: number) {
+    // source boxes vanish right away; sorting boxes vanish once their last bead lands
+    if (this.game.boxes[box].def.frame.length === 0) this.vanishAt[box] = now;
   }
 
   // ---------------- drawing ----------------
   draw(now: number) {
     const g = this.g;
-    const { palette } = this.level;
+    const L = this.game.level;
+    const cs = this.cs;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.clearRect(0, 0, this.size, this.size);
+    g.clearRect(0, 0, this.vw, this.vh);
 
-    // conveyor body
+    // conveyor
     const r = this.ring;
-    const track = this.size * 0.07;
-    roundRect(g, r.x - track / 2, r.y - track / 2, r.w + track, r.h + track, track * 0.9);
-    g.fillStyle = '#3a2f6b';
+    const track = cs * 1.15;
+    roundRect(g, r.x - track / 2, r.y - track / 2, r.w + track, r.h + track, track * 1.1);
+    g.fillStyle = '#4a4386';
     g.fill();
-    roundRect(g, r.x + track / 2, r.y + track / 2, r.w - track, r.h - track, track * 0.4);
-    g.fillStyle = '#efecfb';
+    roundRect(g, r.x + track / 2, r.y + track / 2, r.w - track, r.h - track, track * 0.5);
+    g.fillStyle = '#f3f1fb';
     g.fill();
+    // moving chevrons on the belt
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    const P = this.perim();
+    for (let d = ((now / 30) * this.speed) % (cs * 3); d < P; d += cs * 3) {
+      const [x, y] = this.ringPoint(d);
+      g.beginPath();
+      g.arc(x, y, cs * 0.12, 0, Math.PI * 2);
+      g.fill();
+    }
 
-    // board background
-    roundRect(g, this.bx - 4, this.by - 4, this.cs * this.level.w + 8, this.cs * this.level.h + 8, 8);
-    g.fillStyle = '#ffffff';
-    g.fill();
-
-    // picture tiles first, then crates from the bottom layer up
-    const order = this.game.trays.map((_, i) => i).sort((a, b) => this.level.trays[a].z - this.level.trays[b].z);
-    for (const ti of order) this.drawTray(ti, now);
-
-    // sockets + beads riding the conveyor
-    const ssz = Math.min(track * 0.78, (this.perim() / this.sockets.length) * 0.8);
-    for (let k = 0; k < this.sockets.length; k++) {
-      const [px, py] = this.socketPos(k, now);
-      const b = this.sockets[k];
-      if (b) g.drawImage(beadSprite(palette[b.color], Math.ceil(ssz * this.dpr)), px - ssz / 2, py - ssz / 2, ssz, ssz);
-      else {
-        g.fillStyle = 'rgba(255,255,255,0.10)';
-        roundRect(g, px - ssz * 0.35, py - ssz * 0.35, ssz * 0.7, ssz * 0.7, ssz * 0.15);
-        g.fill();
+    // picture
+    if (L.picture) {
+      const p = L.picture;
+      roundRect(g, this.bx + p.x * cs - 4, this.by + p.y * cs - 4, p.w * cs + 8, p.h * cs + 8, 8);
+      g.fillStyle = '#ffffff';
+      g.fill();
+      for (let i = 0; i < p.cells.length; i++) {
+        const [cx, cy] = this.slotPos(-1, i);
+        if (this.visualPic[i]) this.bead(cx, cy, L.palette[p.cells[i]], this.popPic[i], now, cs - 1);
+        else {
+          g.fillStyle = '#e6e2f3';
+          roundRect(g, cx - cs / 2 + 0.5, cy - cs / 2 + 0.5, cs - 1, cs - 1, cs * 0.2);
+          g.fill();
+          g.fillStyle = shadeHex(L.palette[p.cells[i]], 0.55);
+          g.beginPath();
+          g.arc(cx, cy, cs * 0.16, 0, Math.PI * 2);
+          g.fill();
+        }
       }
     }
 
-    // loader box with the conveyor load
-    const [lx, ly] = this.launcher();
+    // boxes, bottom layer first
+    const order = this.game.boxes.map((_, i) => i).sort((a, b) => this.game.boxes[a].def.z - this.game.boxes[b].def.z);
+    for (const i of order) this.drawBox(i, now);
+
+    // conveyor sockets + riding beads
+    const ssz = Math.min(track * 0.8, (P / this.sockets.length) * 0.85);
+    for (let k = 0; k < this.sockets.length; k++) {
+      const [px, py] = this.socketPos(k, now);
+      const s = this.sockets[k];
+      if (!s) {
+        g.fillStyle = 'rgba(255,255,255,0.10)';
+        roundRect(g, px - ssz * 0.32, py - ssz * 0.32, ssz * 0.64, ssz * 0.64, ssz * 0.15);
+        g.fill();
+        continue;
+      }
+      const t = Math.min(1, (now - s.enter) / (300 / this.speed));
+      const e = t * t * (3 - 2 * t);
+      const x = s.from[0] + (px - s.from[0]) * e;
+      const y = s.from[1] + (py - s.from[1]) * e - Math.sin(t * Math.PI) * cs * 1.2;
+      g.drawImage(beadSprite(L.palette[s.bead.color], Math.ceil(ssz * this.dpr)), x - ssz / 2, y - ssz / 2, ssz, ssz);
+    }
+
+    // loader with the conveyor load
     const used = this.sockets.filter(Boolean).length;
-    const bw = this.size * 0.16, bh = this.size * 0.075;
-    roundRect(g, lx - bw / 2, ly - bh / 2, bw, bh, 6);
-    g.fillStyle = used >= this.sockets.length - 2 ? '#ff3d8b' : '#ffc83d';
+    const lx = r.x + r.w / 2, ly = r.y;
+    const bw = cs * 3.4, bh = cs * 1.5;
+    const danger = used >= this.sockets.length - 2;
+    roundRect(g, lx - bw / 2, ly - bh / 2, bw, bh, cs * 0.35);
+    g.fillStyle = danger ? '#ff3d8b' : '#e9e6f7';
     g.fill();
-    g.fillStyle = used >= this.sockets.length - 2 ? '#fff' : '#5a3200';
-    g.font = `700 ${Math.round(bh * 0.55)}px Fredoka, sans-serif`;
+    g.strokeStyle = 'rgba(0,0,0,0.15)';
+    g.lineWidth = 2;
+    g.stroke();
+    g.fillStyle = danger ? '#fff' : '#3a3470';
+    g.font = `700 ${Math.round(bh * 0.6)}px Fredoka, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(`${used}/${this.sockets.length}`, lx, ly + 1);
 
-    // flights
+    // beads flying into boxes / the picture
     const keep: Flight[] = [];
     for (const f of this.flights) {
       const k = Math.min(1, (now - f.start) / f.dur);
-      const [tx, ty] = this.slotCenter(f.tray, f.slot);
+      const [tx, ty] = this.slotPos(f.box, f.slot);
       const e = k * k * (3 - 2 * k);
       const px = f.from[0] + (tx - f.from[0]) * e;
-      const py = f.from[1] + (ty - f.from[1]) * e - Math.sin(k * Math.PI) * this.cs;
+      const py = f.from[1] + (ty - f.from[1]) * e - Math.sin(k * Math.PI) * cs;
       if (k >= 1) {
-        this.visual[f.tray][f.slot] = 1;
-        this.popAt[f.tray][f.slot] = now;
-        if (this.visual[f.tray].every(Boolean)) this.vanishAt[f.tray] = now;
+        if (f.box < 0) {
+          this.visualPic[f.slot] = 1;
+          this.popPic[f.slot] = now;
+        } else {
+          this.visual[f.box][f.slot] = 1;
+          this.popBox[f.box][f.slot] = now;
+          if (this.visual[f.box].every(Boolean)) this.vanishAt[f.box] = now;
+        }
         this.onLand?.();
         continue;
       }
       keep.push(f);
-      const fsz = Math.max(8, this.cs * 0.95);
-      g.drawImage(beadSprite(palette[f.color], Math.ceil(fsz * this.dpr)), px - fsz / 2, py - fsz / 2, fsz, fsz);
+      g.drawImage(beadSprite(L.palette[f.color], Math.ceil(cs * this.dpr)), px - cs / 2, py - cs / 2, cs, cs);
     }
     this.flights = keep;
   }
 
-  private drawTray(ti: number, now: number) {
-    const g = this.g;
-    const t = this.game.trays[ti];
-    const d = t.def;
-    const { palette } = this.level;
-    const cs = this.cs;
-    const x0 = this.bx + d.x * cs, y0 = this.by + d.y * cs;
-    const vis = this.visual[ti];
-    const complete = vis.every(Boolean);
-    const exposed = this.game.isExposed(t) || (t.done && !complete);
-
-    if (d.cover) {
-      // crates vanish with a pop once their last bead has landed
-      let scale = 1, alpha = 1;
-      if (complete) {
-        const age = now - this.vanishAt[ti];
-        if (age > 350) return;
-        scale = 1 + (age / 350) * 0.25;
-        alpha = 1 - age / 350;
-      }
-      g.save();
-      g.globalAlpha = alpha;
-      const cx = x0 + (d.w * cs) / 2, cy = y0 + (d.h * cs) / 2;
-      g.translate(cx, cy);
-      g.scale(scale, scale);
-      g.translate(-cx, -cy);
-      const pad = Math.max(2, cs * 0.12);
-      const lift = Math.max(2, cs * 0.15) * d.z;
-      // shadow, then frame in the crate colour(s)
-      g.fillStyle = 'rgba(30,20,70,0.25)';
-      roundRect(g, x0 - pad + 2, y0 - pad + lift * 0.3 + 3, d.w * cs + pad * 2, d.h * cs + pad * 2, cs * 0.3);
-      g.fill();
-      const left = palette[d.colors[0]], right = palette[d.colors[d.w - 1]];
-      const grad = g.createLinearGradient(x0, 0, x0 + d.w * cs, 0);
-      grad.addColorStop(0, left);
-      grad.addColorStop(0.5, left);
-      grad.addColorStop(0.5, right);
-      grad.addColorStop(1, right);
-      g.fillStyle = grad;
-      roundRect(g, x0 - pad, y0 - pad, d.w * cs + pad * 2, d.h * cs + pad * 2, cs * 0.3);
-      g.fill();
-      g.strokeStyle = 'rgba(0,0,0,0.18)';
-      g.lineWidth = 2;
-      g.stroke();
-      for (let i = 0; i < d.colors.length; i++) {
-        const sx = x0 + (i % d.w) * cs, sy = y0 + Math.floor(i / d.w) * cs;
-        this.slot(sx, sy, palette[d.colors[i]], vis[i], this.popAt[ti][i], now, true);
-      }
-      if (!exposed) {
-        g.fillStyle = 'rgba(40,30,80,0.45)';
-        roundRect(g, x0 - pad, y0 - pad, d.w * cs + pad * 2, d.h * cs + pad * 2, cs * 0.3);
-        g.fill();
-      }
-      g.restore();
-      return;
-    }
-
-    // picture tile
-    for (let i = 0; i < d.colors.length; i++) {
-      const sx = x0 + (i % d.w) * cs, sy = y0 + Math.floor(i / d.w) * cs;
-      if (vis[i]) this.slot(sx, sy, palette[d.colors[i]], 1, this.popAt[ti][i], now, false);
-      else {
-        g.fillStyle = exposed ? '#ebe7f8' : '#dedaee';
-        roundRect(g, sx + 0.5, sy + 0.5, cs - 1, cs - 1, Math.max(1, cs * 0.18));
-        g.fill();
-        if (exposed) {
-          // colour hint; the outline keeps very light colours (white, cream) visible
-          g.fillStyle = palette[d.colors[i]];
-          g.strokeStyle = 'rgba(43,35,80,0.35)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.arc(sx + cs / 2, sy + cs / 2, cs * 0.2, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        }
-      }
-    }
-    if (!complete) {
-      g.strokeStyle = exposed ? `rgba(123,77,255,${0.55 + 0.35 * Math.sin(now / 250)})` : 'rgba(150,140,190,0.5)';
-      g.lineWidth = exposed ? 2 : 1;
-      roundRect(g, x0 + 1, y0 + 1, d.w * cs - 2, d.h * cs - 2, cs * 0.25);
-      g.stroke();
-    }
+  private bead(cx: number, cy: number, color: string, popAt: number, now: number, size: number) {
+    const age = now - popAt;
+    const s = age < 160 ? 1 + 0.22 * Math.sin((age / 160) * Math.PI) : 1;
+    const sz = size * s;
+    this.g.drawImage(beadSprite(color, Math.ceil(size * this.dpr)), cx - sz / 2, cy - sz / 2, sz, sz);
   }
 
-  /** One slot: a bead if filled, otherwise an empty socket tinted with the slot colour. */
-  private slot(x: number, y: number, color: string, filled: number, popAt: number, now: number, crate: boolean) {
+  private drawBox(i: number, now: number) {
+    const g = this.g;
+    const game = this.game;
+    const b = game.boxes[i];
+    const d = b.def;
+    const L = game.level;
+    const cs = this.cs;
+    let scale = 1, alpha = 1;
+    if (this.vanishAt[i]) {
+      const age = now - this.vanishAt[i];
+      if (age > 380) return;
+      scale = 1 + (age / 380) * 0.3;
+      alpha = 1 - age / 380;
+    } else if (b.state === 'done' && d.frame.length === 0) return;
+    const covered = b.state !== 'done' && game.isCovered(b);
+    const x0 = this.bx + d.x * cs, y0 = this.by + d.y * cs, w = d.w * cs, h = d.h * cs;
+    const pad = cs * 0.22;
+    g.save();
+    g.globalAlpha = alpha;
+    const cx = x0 + w / 2, cy = y0 + h / 2;
+    g.translate(cx, cy);
+    g.scale(scale, scale);
+    g.translate(-cx, -cy);
+
+    // body: shadow, then frame colour(s)
+    g.fillStyle = 'rgba(30,20,70,0.22)';
+    roundRect(g, x0 - pad, y0 - pad + cs * 0.25, w + pad * 2, h + pad * 2, cs * 0.35);
+    g.fill();
+    const left = L.palette[d.frame.length ? d.frame[0] : d.tint];
+    const right = L.palette[d.frame.length ? d.frame[d.w - 1] : d.tint];
+    const grad = g.createLinearGradient(x0, 0, x0 + w, 0);
+    grad.addColorStop(0, left);
+    grad.addColorStop(0.5, left);
+    grad.addColorStop(0.5, right);
+    grad.addColorStop(1, right);
+    g.fillStyle = grad;
+    roundRect(g, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, cs * 0.35);
+    g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    roundRect(g, x0 - pad, y0 + h + pad * 0.2, w + pad * 2, pad * 0.8, cs * 0.2);
+    g.fill();
+
+    // slots
+    for (let s = 0; s < d.w * d.h; s++) {
+      const sx = x0 + (s % d.w) * cs + cs / 2, sy = y0 + Math.floor(s / d.w) * cs + cs / 2;
+      if (b.state === 'full') {
+        const c = b.content[s];
+        if (c >= 0) this.bead(sx, sy, L.palette[c], 0, now, cs * 0.9);
+        else this.socket(sx, sy, '#ffffff');
+      } else if (d.frame.length) {
+        if (this.visual[i][s]) this.bead(sx, sy, L.palette[d.frame[s]], this.popBox[i][s], now, cs * 0.9);
+        else this.socket(sx, sy, L.palette[d.frame[s]]);
+      }
+    }
+
+    if (covered) {
+      g.fillStyle = 'rgba(243,241,251,0.55)';
+      roundRect(g, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, cs * 0.35);
+      g.fill();
+    } else if (this.hint && b.state === 'full' && game.fits(b)) {
+      g.strokeStyle = `rgba(255,255,255,${0.5 + 0.5 * Math.sin(now / 200)})`;
+      g.lineWidth = 3;
+      roundRect(g, x0 - pad - 3, y0 - pad - 3, w + pad * 2 + 6, h + pad * 2 + 6, cs * 0.45);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  private socket(x: number, y: number, color: string) {
     const g = this.g;
     const cs = this.cs;
-    if (filled) {
-      const age = now - popAt;
-      const s = age < 160 ? 1 + 0.22 * Math.sin((age / 160) * Math.PI) : 1;
-      const sz = (cs - 1) * s;
-      g.drawImage(beadSprite(color, Math.ceil((cs - 1) * this.dpr)), x + (cs - sz) / 2, y + (cs - sz) / 2, sz, sz);
-      return;
-    }
-    if (crate) {
-      g.fillStyle = shadeHex(color, 0.55);
-      g.beginPath();
-      g.arc(x + cs / 2, y + cs / 2, cs * 0.38, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = shadeHex(color, -0.25);
-      g.beginPath();
-      g.arc(x + cs / 2, y + cs / 2, cs * 0.14, 0, Math.PI * 2);
-      g.fill();
-    }
+    g.fillStyle = shadeHex(color.startsWith('#') ? color : '#ffffff', 0.6);
+    g.beginPath();
+    g.arc(x, y, cs * 0.38, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.beginPath();
+    g.arc(x, y + cs * 0.04, cs * 0.17, 0, Math.PI * 2);
+    g.fill();
   }
 }
 
-function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  r = Math.max(0, Math.min(r, w / 2, h / 2));
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
-}
-
-/** Static thumbnail of a finished (or partially finished) picture. */
-export function thumbnail(level: Pick<LevelDef, 'w' | 'h' | 'cells' | 'palette'>, px: number, filled?: (i: number) => boolean): HTMLCanvasElement {
+/** Static thumbnail of a picture. */
+export function thumbnail(art: { w: number; h: number; cells: number[]; palette: string[] }, px: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = px * dpr;
   c.style.width = c.style.height = px + 'px';
   const g = c.getContext('2d')!;
   g.scale(dpr, dpr);
-  const cs = px / Math.max(level.w, level.h);
-  const ox = (px - cs * level.w) / 2, oy = (px - cs * level.h) / 2;
-  for (let i = 0; i < level.w * level.h; i++) {
-    const x = ox + (i % level.w) * cs, y = oy + Math.floor(i / level.w) * cs;
-    if (!filled || filled(i)) g.drawImage(beadSprite(level.palette[level.cells[i]], Math.ceil(cs * dpr)), x, y, cs, cs);
-    else {
-      g.fillStyle = '#e4e0f2';
-      g.fillRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
-    }
+  const cs = px / Math.max(art.w, art.h);
+  const ox = (px - cs * art.w) / 2, oy = (px - cs * art.h) / 2;
+  for (let i = 0; i < art.w * art.h; i++) {
+    g.drawImage(beadSprite(art.palette[art.cells[i]], Math.ceil(cs * dpr)), ox + (i % art.w) * cs, oy + Math.floor(i / art.w) * cs, cs, cs);
   }
   return c;
 }

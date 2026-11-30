@@ -2,25 +2,25 @@ import { AdManager } from './ads';
 import { dayKey } from './ads/policy';
 import type { RewardedPlacement } from './ads/types';
 import { AD_RULES, AD_TEST_MODE, ECONOMY, GAME_TITLE } from './config';
-import { ARTS } from './game/art';
 import { Game } from './game/engine';
-import { buildLevel, tuningFor } from './game/levels';
+import { carefulMove } from './game/solver';
+import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
 import { PRODUCTS, product, purchase, type Product } from './iap/store';
 import { loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
-import { confirmDialog, fmt, h, modal, pieceEl, toast } from './ui/dom';
+import { confirmDialog, fmt, h, modal, toast } from './ui/dom';
 import { fxSettings, sfx } from './ui/fx';
 
 const BOOSTERS: { id: Booster; icon: string; name: string; help: string }[] = [
-  { id: 'magnet', icon: '🧲', name: 'Magnet', help: 'Pull beads that fit nowhere off the conveyor' },
-  { id: 'shuffle', icon: '🔀', name: 'Shuffle', help: 'Bring playable pieces to the top' },
+  { id: 'shuffle', icon: '🔀', name: 'Shuffle', help: 'Mix the beads inside all uncovered boxes' },
   { id: 'slot', icon: '➕', name: '+5 Belt', help: '+5 conveyor space for this level' },
-  { id: 'paint', icon: '🌈', name: 'Paint', help: 'Instantly fill 12 open slots' },
+  { id: 'paint', icon: '🌈', name: 'Fill', help: 'Instantly fill 6 open slots' },
 ];
 
 const dayNumber = () => Math.floor(Date.now() / 86_400_000);
-const dailyIndex = () => ARTS.length + (dayNumber() % ARTS.length);
+/** The daily puzzle is a picture level (a fresh index past the map so it never collides). */
+const dailyIndex = () => pictureLevelIndex(PICTURE_ARTS.length + (dayNumber() % PICTURE_ARTS.length));
 
 export class App {
   save: SaveData = loadSave();
@@ -86,7 +86,7 @@ export class App {
       const node = h(
         'button',
         { class: cls, style: `--x:${Math.round(Math.sin(i * 0.9) * 90)}px`, onclick: () => (i <= current ? this.play(i) : toast('Finish earlier levels first')) },
-        kind === 'boss' ? '👑' : String(i + 1),
+        kind === 'boss' ? '👑' : kind === 'picture' ? '🖼️' : String(i + 1),
       );
       const row = h('div', { class: 'node-row' }, node);
       if (done) row.append(h('div', { class: 'node-stars', style: `--x:${Math.round(Math.sin(i * 0.9) * 90)}px` }, '⭐'.repeat(s.stars[i] ?? 1)));
@@ -125,7 +125,7 @@ export class App {
       ),
       h('div', { class: 'play-wrap' },
         h('button', { class: 'btn green play', onclick: () => this.play(current) }, `▶ Level ${current + 1}`),
-        kind !== 'normal' ? h('span', { class: 'tag' }, kind === 'boss' ? 'BOSS 👑' : 'HARD 🔥') : null,
+        kind !== 'normal' ? h('span', { class: 'tag' }, kind === 'boss' ? 'BOSS 👑' : kind === 'picture' ? 'PICTURE 🖼️' : 'HARD 🔥') : null,
       ),
       AD_TEST_MODE ? h('div', { class: 'adtest' }, `ad test mode · provider: ${this.ads.providerName}`) : null,
     );
@@ -153,6 +153,7 @@ export class App {
     view.setGame(game);
     view.speed = s.settings.speed;
     const tutorial = !daily && level.index < 3;
+    view.hint = tutorial;
     let landed = 0;
     let continues = 0;
     let ended = false;
@@ -163,7 +164,6 @@ export class App {
     const comboEl = h('div', { class: 'combo' });
     const boardWrap = h('div', { class: 'board-wrap' }, view.canvas, comboEl);
     const beltBar = h('div', { class: 'belt' });
-    const pool = h('div', { class: 'pool' });
     const boosterBar = h('div', { class: 'boosters' });
     const speedBtn = h('button', { class: 'pill speed', onclick: () => {
       s.settings.speed = (s.settings.speed % 3 + 1) as 1 | 2 | 3;
@@ -182,7 +182,24 @@ export class App {
 
     const moreSpace = (n: number) => {
       game.addCapacity(n);
-      view.load([]);
+      view.syncCapacity();
+    };
+
+    // debug/test hook: lets automated play-tests tap like a finger would
+    (window as unknown as { mosaicDebug: unknown }).mosaicDebug = {
+      game,
+      tap: (bi: number) => view.onTap?.(bi),
+      smartTap: () => { const bi = carefulMove(game); if (bi >= 0) view.onTap?.(bi); return bi; },
+      anyTap: () => { const bi = game.boxes.findIndex((b) => game.tappable(b) && game.fits(b)); if (bi >= 0) view.onTap?.(bi); return bi; },
+    };
+    view.onTap = (bi) => {
+      const box = game.boxes[bi];
+      if (game.status !== 'playing') return;
+      if (game.isCovered(box)) return toast('That box is covered. Clear the box on top first');
+      if (box.state !== 'full') return;
+      if (!game.fits(box)) return toast('Not enough room on the conveyor');
+      sfx.tap();
+      handle(game.tap(bi));
     };
 
     const renderBelt = () => {
@@ -201,29 +218,6 @@ export class App {
       ].filter((x) => x !== null) as HTMLElement[]);
     };
 
-    const renderPool = () => {
-      pool.replaceChildren();
-      game.columns.forEach((col, ci) => {
-        const c = h('div', { class: 'col' });
-        if (col[0]) {
-          const p = col[0];
-          const tooBig = !game.fits(p);
-          const fits = tutorial && game.canDeliver(p.color);
-          const card = h('button', { class: 'card' + (tooBig ? ' disabled' : '') + (fits ? ' fits' : '') }, pieceEl(level.palette[p.color], p.count, 12), p.count > 9 ? h('span', { class: 'count' }, String(p.count)) : null);
-          card.addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            if (!game.fits(p)) return toast('Not enough room on the conveyor');
-            sfx.tap();
-            handle(game.tap(ci));
-          });
-          c.append(card);
-        } else c.append(h('div', { class: 'card empty' }));
-        if (col[1]) c.append(h('div', { class: 'card next' }, pieceEl(level.palette[col[1].color], col[1].count, 8)));
-        if (col.length > 2) c.append(h('div', { class: 'depth' }, `+${col.length - 2}`));
-        pool.append(c);
-      });
-    };
-
     const renderBoosters = () => {
       boosterBar.replaceChildren(
         ...BOOSTERS.map((b) => {
@@ -235,7 +229,6 @@ export class App {
 
     const renderAll = () => {
       renderBelt();
-      renderPool();
       renderBoosters();
       starsEl.textContent = '⭐'.repeat(game.stars()) + '☆'.repeat(3 - game.stars());
     };
@@ -244,18 +237,17 @@ export class App {
       if (game.status === 'won') return;
       if (s.boosters[id] <= 0) return this.boosterOffer(id, renderBoosters);
       let ok = true;
-      if (id === 'magnet') {
-        const ev = game.magnet();
-        ok = ev.length > 0;
-        handle(ev);
-      }
-      if (id === 'shuffle') ok = game.shuffle() > 0;
+      if (id === 'shuffle') ok = game.shuffle();
       if (id === 'slot') {
         ok = game.capacity < 60;
         if (ok) moreSpace(5);
       }
-      if (id === 'paint') handle(game.paint(12));
-      if (!ok) return toast(id === 'magnet' ? 'No stuck beads on the conveyor' : id === 'shuffle' ? 'Nothing to shuffle' : 'Conveyor is already at max length');
+      if (id === 'paint') {
+        const ev = game.fillSlots(6);
+        ok = ev.some((e) => e.type === 'deliver');
+        handle(ev);
+      }
+      if (!ok) return toast(id === 'shuffle' ? 'Need at least two uncovered boxes to shuffle' : id === 'paint' ? 'Open a box first, then fill it' : 'Conveyor is already at max length');
       s.boosters[id]--;
       persist(s);
       sfx.combo(3);
@@ -274,10 +266,13 @@ export class App {
       let dirty = false;
       const now = performance.now();
       for (const e of events) {
-        if (e.type === 'load') view.load(e.beads);
+        if (e.type === 'load') view.load(e.box, e.beads, now);
         else if (e.type === 'unload') view.unload(e.beadIds);
-        else if (e.type === 'deliver') view.deliver(e.beadId, e.tray, e.slot, e.color, now);
-        else if (e.type === 'trayDone') sfx.combo(e.cover ? 4 : 6);
+        else if (e.type === 'deliver') view.deliver(e.beadId, e.box, e.slot, e.color, now);
+        else if (e.type === 'boxDone') {
+          view.boxDone(e.box, now);
+          if (game.boxes[e.box].def.frame.length) setTimeout(() => sfx.combo(6), 250 / view.speed);
+        }
         else if (e.type === 'combo') showCombo(e.combo, e.coins);
         else if (e.type === 'lost') {
           sfx.fail();
@@ -299,7 +294,6 @@ export class App {
       this.home();
     };
 
-    const hasCrates = level.trays.some((t) => t.cover);
     const el = h(
       'div',
       { class: 'screen game' + (level.kind !== 'normal' ? ' ' + level.kind : '') },
@@ -308,20 +302,19 @@ export class App {
           if (landed === 0) return quit(false);
           void confirmDialog('Quit this level? You will lose a life.').then((y) => y && quit(true));
         } }, '✕'),
-        h('div', { class: 'pill level-pill' }, daily ? '📅 Daily' : `Level ${level.index + 1}${level.kind === 'hard' ? ' 🔥' : level.kind === 'boss' ? ' 👑' : ''}`),
+        h('div', { class: 'pill level-pill' }, daily ? '📅 Daily' : `Level ${level.index + 1}${level.kind === 'hard' ? ' 🔥' : level.kind === 'boss' ? ' 👑' : level.kind === 'picture' ? ' 🖼️' : ''}`),
         speedBtn,
       ),
       h('div', { class: 'progress' }, h('div', { class: 'progress-bar' }, progressFill), h('div', { class: 'progress-meta' }, h('span', {}, level.name), starsEl, pct)),
       boardWrap,
-      tutorial ? h('div', { class: 'coach' }, level.index === 0
-        ? '👇 Tap a piece. Its beads ride the conveyor and fill matching slots in the picture.'
-        : level.index === 1
-          ? 'The conveyor holds a limited number of beads. Tap colors the picture needs!'
-          : hasCrates
-            ? 'Crates hide the picture. Fill a crate with its color to make it vanish!'
-            : 'Watch the conveyor counter: if it fills with beads that fit nowhere, it jams.') : null,
+      tutorial || level.kind === 'picture' ? h('div', { class: 'coach' }, level.kind === 'picture'
+        ? '🖼️ Picture level! Tap boxes to send their beads into the picture.'
+        : level.index === 0
+          ? '👆 Tap a box. Its beads ride the conveyor into the box of their color!'
+          : level.index === 1
+            ? 'An emptied box fills up with its frame color, then clears.'
+            : 'Boxes on top must go first. Don’t let the conveyor fill with beads that fit nowhere!') : null,
       beltBar,
-      pool,
       boosterBar,
     );
     this.mount('game', el);
@@ -331,7 +324,7 @@ export class App {
     renderAll();
     const fit = () => {
       const r = boardWrap.getBoundingClientRect();
-      view.resize(Math.min(r.width, r.height) - 8);
+      view.resize(r.width, r.height - 4);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(boardWrap);
@@ -376,7 +369,7 @@ export class App {
       cls: 'fail',
       title: 'Conveyor jammed!',
       dismissable: false,
-      body: h('div', {}, h('div', { class: 'modal-body' }, p >= 60 ? 'You were so close…' : 'Tip: only send colors that have an open slot.'), ring),
+      body: h('div', {}, h('div', { class: 'modal-body' }, p >= 60 ? 'You were so close…' : 'Tip: tap boxes whose beads have an open box waiting for them.'), ring),
       buttons: [
         {
           label: h('span', {}, '▶ Free +5 conveyor space ', h('span', { class: 'adbadge' }, 'AD')),
@@ -385,7 +378,7 @@ export class App {
           onClick: () => this.rewardThen('continue_slot', () => { useContinue(); moreSpace(5); rerender(); }, again),
         },
         {
-          label: `Clear stuck beads + 5 space · 🪙 ${fmt(ECONOMY.continueCoinCost)}`,
+          label: `+10 conveyor space · 🪙 ${fmt(ECONOMY.continueCoinCost)}`,
           class: 'purple',
           onClick: () => {
             if (this.save.coins < ECONOMY.continueCoinCost) {
@@ -394,8 +387,7 @@ export class App {
             }
             this.save.coins -= ECONOMY.continueCoinCost;
             persist(this.save);
-            game.magnet();
-            moreSpace(5);
+            moreSpace(10);
             rerender();
           },
         },
@@ -424,8 +416,9 @@ export class App {
       s.stars[level.index] = Math.max(s.stars[level.index] ?? 0, stars);
       s.unlocked = Math.max(s.unlocked, level.index + 1);
     }
-    const newArt = !s.gallery.includes(level.artId);
-    if (newArt) s.gallery.push(level.artId);
+    const art = level.artId ? PICTURE_ARTS.find((a) => a.id === level.artId) : undefined;
+    const newArt = !!art && !s.gallery.includes(art.id);
+    if (art && newArt) s.gallery.push(art.id);
     s.stats.levelsWon++;
     persist(s);
 
@@ -443,10 +436,12 @@ export class App {
       'div',
       { class: 'win' },
       confetti,
-      h('div', { class: 'win-title' }, 'MASTERPIECE!'),
+      h('div', { class: 'win-title' }, art ? 'MASTERPIECE!' : 'LEVEL CLEAR!'),
       h('div', { class: 'win-stars' }, ...[0, 1, 2].map((i) => h('span', { class: i < stars ? 'on' : 'off' }, '⭐'))),
-      h('div', { class: 'win-card' }, thumbnail(level, 200), h('b', {}, level.name), h('small', {}, newArt ? '🆕 Added to your gallery' : 'Already in your gallery')),
-      h('div', { class: 'win-rewards' }, h('div', {}, '🪙', h('b', {}, `+${base}`)), h('div', {}, '⭐', h('b', {}, `${stars}/3`)), h('div', {}, '🖼️', h('b', {}, `${s.gallery.length}/${ARTS.length}`))),
+      art
+        ? h('div', { class: 'win-card' }, thumbnail(artGrid(art), 200), h('b', {}, art.name), h('small', {}, newArt ? '🆕 Added to your gallery' : 'Already in your gallery'))
+        : h('div', { class: 'win-card' }, h('div', { class: 'win-trophy' }, '🏆'), h('b', {}, `${level.boxes.length} boxes sorted`), h('small', {}, nextPictureHint(level.index))),
+      h('div', { class: 'win-rewards' }, h('div', {}, '🪙', h('b', {}, `+${base}`)), h('div', {}, '⭐', h('b', {}, `${stars}/3`)), h('div', {}, '🖼️', h('b', {}, `${s.gallery.length}/${PICTURE_ARTS.length}`))),
       h('button', { class: 'btn gold big', onclick: () => this.rewardThen('win_x3', () => claim(ECONOMY.rewardedMultiplier)) }, `▶ Claim ${base * ECONOMY.rewardedMultiplier} 🪙 `, h('span', { class: 'x3' }, '×3')),
       h('button', { class: 'link', onclick: () => claim(1) }, `Claim ${base} only`),
     );
@@ -564,6 +559,7 @@ export class App {
   // ======================= GALLERY =======================
   gallery() {
     const s = this.save;
+    const ARTS = PICTURE_ARTS;
     const albums = [...new Set(ARTS.map((a) => a.album))];
     const back = h('button', { class: 'pill', onclick: () => this.home() }, '←');
     const grid = h('div', { class: 'gallery-grid' });
@@ -574,9 +570,9 @@ export class App {
       ARTS.forEach((a, i) => {
         if (album !== 'All' && a.album !== album) return;
         const owned = s.gallery.includes(a.id);
-        const lvl = buildLevel(i);
-        const card = h('button', { class: 'art-card' + (owned ? '' : ' locked') }, owned ? thumbnail(lvl, 92) : h('div', { class: 'q' }, '?'), h('b', {}, owned ? a.name : `Level ${i + 1}`));
-        if (owned) card.addEventListener('click', () => this.artModal(lvl));
+        const grid2 = artGrid(a);
+        const card = h('button', { class: 'art-card' + (owned ? '' : ' locked') }, owned ? thumbnail(grid2, 92) : h('div', { class: 'q' }, '?'), h('b', {}, owned ? a.name : `Level ${pictureLevelIndex(i) + 1}`));
+        if (owned) card.addEventListener('click', () => this.artModal(a.name, grid2));
         grid.append(card);
       });
     };
@@ -588,12 +584,13 @@ export class App {
       chips.append(b);
     }
     const daily = buildLevel(dailyIndex());
+    const dailyArt = PICTURE_ARTS.find((a) => a.id === daily.artId)!;
     const dailyDone = s.dailyDone === dayKey(Date.now());
     const el = h(
       'div',
       { class: 'screen gallery' },
       h('div', { class: 'hud' }, h('div', { class: 'row' }, back, h('h1', {}, 'My Gallery')), h('div', { class: 'pill pink' }, `🖼️ ${s.gallery.length}/${ARTS.length}`)),
-      h('div', { class: 'daily' }, h('div', { class: 'daily-pic' }, thumbnail(daily, 74, dailyDone ? undefined : () => false)), h('div', {},
+      h('div', { class: 'daily' }, h('div', { class: 'daily-pic' }, dailyDone ? thumbnail(artGrid(dailyArt), 74) : h('div', { class: 'q small' }, '?')), h('div', {},
         h('small', {}, `📅 DAILY PUZZLE · ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`),
         h('h2', {}, dailyDone ? daily.name : 'Mystery picture'),
         h('button', { class: 'btn gold sm', disabled: dailyDone, onclick: () => this.playDaily() }, dailyDone ? 'Done ✓' : 'Play · 2× rewards'),
@@ -605,13 +602,13 @@ export class App {
     show('All');
   }
 
-  private artModal(level: LevelDef) {
-    const canvas = thumbnail(level, 260);
+  private artModal(name: string, art: ReturnType<typeof artGrid>) {
+    const canvas = thumbnail(art, 260);
     modal({
-      title: level.name,
+      title: name,
       body: h('div', { class: 'art-big' }, canvas),
       buttons: [
-        { label: '📤 Share', class: 'pink', keepOpen: true, onClick: () => shareCanvas(canvas, level.name) },
+        { label: '📤 Share', class: 'pink', keepOpen: true, onClick: () => shareCanvas(canvas, name) },
         { label: 'Close', class: 'ghost', onClick: () => {} },
       ],
     });
@@ -653,6 +650,12 @@ export class App {
 
 const ECONOMY_CONTINUES = AD_RULES.rewarded.continuesPerLevel;
 const buildKind = (i: number) => tuningFor(i).kind;
+
+function nextPictureHint(index: number): string {
+  let n = index + 1;
+  while (tuningFor(n).kind !== 'picture') n++;
+  return n === index + 1 ? 'Next up: a picture level! 🖼️' : `Picture level in ${n - index} levels 🖼️`;
+}
 
 async function shareCanvas(canvas: HTMLCanvasElement, name: string) {
   const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/png'));

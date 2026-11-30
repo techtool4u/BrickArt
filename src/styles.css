@@ -244,3 +244,7 @@ body[data-screen='home'] .home { padding-bottom: calc(var(--safe-bottom) + 62px)
 .belt-meter i { display: block; height: 100%; background: linear-gradient(90deg, #2fd27a, #ffc83d); border-radius: 6px; transition: width 0.15s; }
 .belt-meter.danger i { background: linear-gradient(90deg, #ffc83d, #ff3d8b); }
 .belt-ad { grid-column: 2; grid-row: 1 / span 2; background: linear-gradient(#4ff09a, #1fbf68); color: #fff; font-weight: 700; border-radius: 12px; padding: 6px 10px; box-shadow: 0 3px 0 #128a49; display: flex; align-items: center; gap: 4px; }
+
+.win-trophy { font-size: 110px; line-height: 1.2; padding: 10px 40px; }
+.q.small { width: 74px; height: 74px; border-radius: 10px; background: repeating-linear-gradient(45deg, #f2eef8 0 8px, #e9e3f5 8px 16px); display: grid; place-items: center; font-size: 30px; font-weight: 700; color: #b9b0e3; }
+.board-wrap canvas { touch-action: none; cursor: pointer; }
