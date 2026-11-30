@@ -32,12 +32,36 @@ export interface Tuning {
   /** how far contents drift from the ideal order (higher = harder) */
   window: number;
   twoColor: number; // chance a box is two-coloured
+  big: number; // chance a box is a chunky 3x3
   kind: LevelDef['kind'];
+}
+
+/** Level flavours rotate from level 11 so long play doesn't feel the same every time. */
+export const FLAVORS = ['classic', 'tall', 'rainbow', 'twotone', 'big'] as const;
+export type Flavor = (typeof FLAVORS)[number];
+export const FLAVOR_TITLES: Record<Flavor, string> = {
+  classic: '',
+  tall: 'Tall Pile',
+  rainbow: 'Rainbow Rush',
+  twotone: 'Two-Tone',
+  big: 'Big Boxes',
+};
+
+/** Map worlds: a new name every 20 levels. */
+export const WORLDS = ['Candy Coast', 'Pixel Safari', 'Bubble Bay', 'Cookie Canyon', 'Neon Night', 'Jelly Jungle', 'Frosty Peaks', 'Rainbow Reef', 'Toy Town', 'Starlight City'];
+export function worldFor(index: number): string {
+  const w = Math.floor(index / 20);
+  return `World ${w + 1} · ${WORLDS[w % WORLDS.length]}`;
+}
+
+export function flavorFor(index: number): Flavor {
+  return index < 10 ? 'classic' : FLAVORS[index % FLAVORS.length];
 }
 
 /**
  * Difficulty curve for sorting levels. L1: two boxes that swap colours. L2: four boxes.
  * L3: boxes stacked on boxes. Two-coloured boxes from L7. First Hard level is 15.
+ * From L11 a flavour tweaks each level: tall piles, many colours, two-tone boxes, big boxes.
  */
 export function tuningFor(index: number): Tuning {
   const loop = Math.floor(index / 40);
@@ -45,18 +69,37 @@ export function tuningFor(index: number): Tuning {
   const hard = !boss && (index + 1) % 5 === 0 && index >= 14;
   const base = Math.min(index, 30) + loop * 6;
   const kind: LevelDef['kind'] = isPictureLevel(index) ? 'picture' : boss ? 'boss' : hard ? 'hard' : 'normal';
-  if (index === 0) return { boxes: 2, colors: 2, layers: 1, capacity: 12, window: 0, twoColor: 0, kind };
-  if (index === 1) return { boxes: 4, colors: 4, layers: 1, capacity: 18, window: 0, twoColor: 0, kind };
-  if (index === 2) return { boxes: 8, colors: 6, layers: 2, capacity: 20, window: 2, twoColor: 0, kind };
-  return {
+  if (index === 0) return { boxes: 2, colors: 2, layers: 1, capacity: 12, window: 0, twoColor: 0, big: 0, kind };
+  if (index === 1) return { boxes: 4, colors: 4, layers: 1, capacity: 18, window: 0, twoColor: 0, big: 0, kind };
+  if (index === 2) return { boxes: 8, colors: 6, layers: 2, capacity: 20, window: 2, twoColor: 0, big: 0, kind };
+  const t: Tuning = {
     boxes: Math.min(22, 8 + Math.floor(base * 0.6)) + (boss ? 4 : 0),
     colors: Math.min(BOX_COLORS.length, 5 + Math.floor(base / 4)),
     layers: index < 8 ? 2 : 3,
     capacity: Math.max(14, 22 - Math.floor(base / 3)) - (hard ? 2 : 0),
     window: Math.min(10, 3 + Math.floor(base / 3)) + (hard ? 2 : 0),
     twoColor: index < 6 ? 0 : Math.min(0.5, 0.15 + base * 0.02),
+    big: 0,
     kind,
   };
+  switch (flavorFor(index)) {
+    case 'tall': // fewer boxes but piled four high
+      t.layers = 4;
+      t.boxes = Math.max(10, t.boxes - 2);
+      break;
+    case 'rainbow': // every colour in play, a little more conveyor room
+      t.colors = BOX_COLORS.length;
+      t.capacity += 2;
+      break;
+    case 'twotone': // most boxes are split in two colours
+      t.twoColor = 0.75;
+      break;
+    case 'big': // chunky 3x3 boxes need more room on the belt
+      t.big = 0.6;
+      t.capacity += 4;
+      break;
+  }
+  return t;
 }
 
 const cache = new Map<number, LevelDef>();
@@ -130,11 +173,21 @@ function tapOrder(boxes: Pick<BoxDef, 'id' | 'x' | 'y' | 'w' | 'h' | 'z'>[]): nu
 function sortingLevel(index: number): LevelDef {
   const t = tuningFor(index);
   const fair = (l: LevelDef) =>
-    playCarefully(l, 2).status === 'won' && playCarefully(l, 5).status === 'won' && (index >= 2 || playMindlessly(l).status === 'won');
+    [2, 3, 4, 5].every((speed) => playCarefully(l, speed).status === 'won') && (index >= 2 || playMindlessly(l).status === 'won');
   let level = makeSorting(index, t, 0);
   for (let attempt = 1; !fair(level) && attempt < 60; attempt++) {
-    // relax gradually: less disorder, then a longer conveyor
-    level = makeSorting(index, { ...t, window: Math.max(0, t.window - Math.floor(attempt / 6)), capacity: t.capacity + Math.floor(attempt / 15) * 4 }, attempt);
+    // relax gradually: less disorder, a longer conveyor, then a lower, smaller pile
+    level = makeSorting(index, {
+      ...t,
+      window: Math.max(0, t.window - Math.floor(attempt / 6)),
+      capacity: t.capacity + Math.floor(attempt / 15) * 4,
+      layers: attempt >= 30 ? Math.max(2, t.layers - 1) : t.layers,
+      boxes: attempt >= 40 ? Math.max(8, t.boxes - Math.floor((attempt - 30) / 5) * 2) : t.boxes,
+    }, attempt);
+  }
+  // last resort (rare): tidy order, two layers, roomy conveyor
+  for (let attempt = 60; !fair(level) && attempt < 80; attempt++) {
+    level = makeSorting(index, { ...t, window: 0, layers: 2, boxes: Math.min(t.boxes, 12), capacity: t.capacity + 10 }, attempt);
   }
   return level;
 }
@@ -142,7 +195,7 @@ function sortingLevel(index: number): LevelDef {
 function makeSorting(index: number, t: Tuning, attempt: number): LevelDef {
   const r = rng(5000 + index * 7919 + attempt * 104729);
   const twoColor = Array.from({ length: t.boxes }, () => r() < t.twoColor);
-  const sizes = twoColor.map((two): [number, number] => (two ? [2, 3] : r() < 0.25 ? [2, 3] : [3, 2]));
+  const sizes = twoColor.map((two): [number, number] => (two ? [2, 3] : r() < t.big ? [3, 3] : r() < 0.25 ? [2, 3] : [3, 2]));
   const boardW = 7;
   const placed = layoutPile(sizes, boardW, 0, t.layers, r);
   const colors = Array.from({ length: t.colors }, (_, i) => i);
@@ -181,7 +234,8 @@ function makeSorting(index: number, t: Tuning, attempt: number): LevelDef {
 
   const boxes: BoxDef[] = placed.map((p, i) => ({ ...p, frame: frames[i], content: content[i], tint: frames[i][0] }));
   const boardH = Math.max(...boxes.map((b) => b.y + b.h));
-  return { index, kind: t.kind, name: `Level ${index + 1}`, boardW, boardH, palette: BOX_COLORS.slice(0, t.colors), boxes, capacity: t.capacity };
+  const flavor = FLAVOR_TITLES[flavorFor(index)];
+  return { index, kind: t.kind, name: flavor ? `${flavor}` : `Level ${index + 1}`, boardW, boardH, palette: BOX_COLORS.slice(0, t.colors), boxes, capacity: t.capacity };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -214,7 +268,7 @@ function pictureLevel(index: number): LevelDef {
   // the first picture level (level 5) is a gentle introduction that even mindless tapping wins
   if (n === 0) Object.assign(base, { window: 0, capacity: 32 });
   const fair = (l: LevelDef) =>
-    playCarefully(l, 2).status === 'won' && playCarefully(l, 5).status === 'won' && (n > 0 || playMindlessly(l).status === 'won');
+    [2, 3, 4, 5].every((speed) => playCarefully(l, speed).status === 'won') && (n > 0 || playMindlessly(l).status === 'won');
   let level = makePicture(index, base.window, base.capacity, 0);
   for (let attempt = 1; !fair(level) && attempt < 40; attempt++) {
     level = makePicture(index, Math.max(0, base.window - Math.floor(attempt / 6)), base.capacity + Math.floor(attempt / 10) * 4, attempt);

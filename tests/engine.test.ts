@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/game/engine';
-import { buildLevel, isPictureLevel } from '../src/game/levels';
+import { buildLevel, isPictureLevel, PICTURE_ARTS } from '../src/game/levels';
 import { playCarefully } from '../src/game/solver';
 import type { LevelDef } from '../src/game/types';
 
@@ -78,7 +78,7 @@ describe('Picture levels', () => {
 });
 
 describe('Generated levels', () => {
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 60; i++) {
     it(`level ${i + 1} (${isPictureLevel(i) ? 'picture' : 'sorting'}) is consistent and beatable by careful play`, () => {
       const lvl = buildLevel(i);
       const g = new Game(lvl);
@@ -92,6 +92,19 @@ describe('Generated levels', () => {
     expect(buildLevel(1).boxes.length).toBe(4);
     expect(buildLevel(1).boxes.every((b) => b.z === 0)).toBe(true);
     expect(buildLevel(2).boxes.some((b) => b.z > 0)).toBe(true);
+  });
+
+  it('level flavours rotate from level 11 and change the pile', () => {
+    const tall = buildLevel(11); // index 11 -> 'tall'
+    expect(tall.name).toBe('Tall Pile');
+    expect(Math.max(...tall.boxes.map((b) => b.z))).toBeGreaterThanOrEqual(2);
+    const big = buildLevel(14); // 'big'
+    expect(big.boxes.some((b) => b.w === 3 && b.h === 3)).toBe(true);
+  });
+
+  it('there are enough pictures for 45 unique picture levels', () => {
+    expect(PICTURE_ARTS.length).toBeGreaterThanOrEqual(45);
+    expect(new Set(PICTURE_ARTS.map((a) => a.id)).size).toBe(PICTURE_ARTS.length);
   });
 
   it('picture levels start at level 5 and come every 4 levels', () => {

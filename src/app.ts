@@ -4,7 +4,7 @@ import type { RewardedPlacement } from './ads/types';
 import { AD_RULES, AD_TEST_MODE, ECONOMY, GAME_TITLE } from './config';
 import { Game } from './game/engine';
 import { carefulMove } from './game/solver';
-import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor } from './game/levels';
+import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
 import { PRODUCTS, product, purchase, type Product } from './iap/store';
 import { loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
@@ -111,7 +111,7 @@ export class App {
         h('div', { class: 'row' }, h('button', { class: 'avatar', onclick: () => this.settings() }, '🦊'), h('div', { class: 'pill small' }, `🔥 ${s.streak.count}-day streak`)),
         h('div', { class: 'row' }, this.coinsPill(), this.livesPill()),
       ),
-      h('div', { class: 'world-title' }, `${GAME_TITLE} · World ${Math.floor(current / 20) + 1}`),
+      h('div', { class: 'world-title' }, worldFor(current)),
       map,
       rail('left',
         railBtn('📅', 'Daily', () => this.playDaily(), dailyAvailable ? '2×' : '✓', 'purple'),

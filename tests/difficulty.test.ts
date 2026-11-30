@@ -3,11 +3,11 @@ import { buildLevel, isPictureLevel } from '../src/game/levels';
 import { playCarefully, playMindlessly } from '../src/game/solver';
 
 /** The conveyor only matters if careful play wins while mindless tapping usually jams. */
-const SORTING = Array.from({ length: 30 }, (_, i) => i).filter((i) => !isPictureLevel(i));
+const SORTING = Array.from({ length: 60 }, (_, i) => i).filter((i) => !isPictureLevel(i));
 
 describe('difficulty', () => {
-  it('a careful player beats every sorting level at fast and slow tapping speeds', () => {
-    for (const speed of [2, 5]) {
+  it('a careful player beats every sorting level at fast, medium and slow tapping speeds', () => {
+    for (const speed of [2, 3, 4, 5]) {
       const lost = SORTING.filter((i) => playCarefully(buildLevel(i), speed).status !== 'won');
       expect(lost.map((i) => i + 1)).toEqual([]);
     }
