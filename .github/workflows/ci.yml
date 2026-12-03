@@ -70,6 +70,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Check ad & payment ids
+        run: node scripts/check-config.mjs
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android

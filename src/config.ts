@@ -51,7 +51,9 @@ const TEST_ADMOB = {
  *   VITE_ADMOB_IOS_BANNER,     VITE_ADMOB_IOS_INTERSTITIAL,     VITE_ADMOB_IOS_REWARDED
  * The AdMob *app* ids live in android/app/build.gradle (ADMOB_APP_ID_ANDROID) and ios/App/App/Info.plist.
  */
-const pick = (live: string | undefined, test: string) => (ADS_LIVE && live ? live : test);
+/** Ad unit ids look like ca-app-pub-<digits>/<digits>; anything else falls back to the test unit. */
+export const isAdUnitId = (v: string | undefined): v is string => !!v && /^ca-app-pub-\d+\/\d+$/.test(v.trim());
+const pick = (live: string | undefined, test: string) => (ADS_LIVE && isAdUnitId(live) ? live.trim() : test);
 export const ADMOB = {
   android: {
     banner: pick(env.VITE_ADMOB_ANDROID_BANNER, TEST_ADMOB.android.banner),
