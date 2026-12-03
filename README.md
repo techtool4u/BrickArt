@@ -44,9 +44,7 @@ interstitials and banners. Rewarded ads stay available because players choose to
 - **Android / iOS:** Google AdMob via `@capacitor-community/admob`. It includes the Google UMP consent form (GDPR) and the iOS App Tracking Transparency prompt.
 - **Web:** Google AdSense **H5 Games Ads** (rewarded and interstitial) when `VITE_ADSENSE_CLIENT` is set. Without it, a **simulated ad overlay** is used so every placement can be tested.
 
-> The app ships with **Google's official test ad IDs**. These never pay out. Before release, replace them in
-> `src/config.ts`, `android/app/src/main/AndroidManifest.xml` and `ios/App/App/Info.plist`,
-> and set `ADMOB.isTesting = false`.
+> **Real ads and payments:** follow [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md). You add your AdMob IDs and RevenueCat public keys as GitHub variables; nothing secret goes in the code. Debug builds always use Google's test ads. Real ads switch on only in the signed release build with `ADS_LIVE=1`. Purchases go through **RevenueCat** (Google Play / App Store) when a key is set; otherwise the simulated store is used.
 
 **Test ads quickly:** open the game with `?adtest=1` (e.g. `http://localhost:5173/?adtest=1`).
 This drops the interstitial threshold from level 10 to level 1.

@@ -16,7 +16,8 @@
     "@capacitor-community/admob": "^8.5.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
-    "@capacitor/haptics": "^8.0.2"
+    "@capacitor/haptics": "^8.0.2",
+    "@revenuecat/purchases-capacitor": "^15.0.0"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",

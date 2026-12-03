@@ -23,24 +23,59 @@ export const AD_RULES = {
   banner: { homeOnly: true },
 };
 
+const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
+
 /**
- * Ad unit IDs. The defaults are Google's official TEST ids — they are safe to ship in a
- * prototype and never pay out. Replace them with your own AdMob ids before release.
+ * Real ads are only requested when the build sets VITE_ADS_LIVE=1 (release builds).
+ * Every other build uses Google's official TEST ids, which are safe to tap and never pay out.
+ * Never tap your own live ads: it can get the AdMob account suspended.
  */
-export const ADMOB = {
+export const ADS_LIVE = env.VITE_ADS_LIVE === '1';
+
+const TEST_ADMOB = {
   android: {
-    appId: 'ca-app-pub-3940256099942544~3347511713',
     banner: 'ca-app-pub-3940256099942544/9214589741',
     interstitial: 'ca-app-pub-3940256099942544/1033173712',
     rewarded: 'ca-app-pub-3940256099942544/5224354917',
   },
   ios: {
-    appId: 'ca-app-pub-3940256099942544~1458002511',
     banner: 'ca-app-pub-3940256099942544/2435281174',
     interstitial: 'ca-app-pub-3940256099942544/4411468910',
     rewarded: 'ca-app-pub-3940256099942544/1712485313',
   },
-  isTesting: true,
+};
+
+/**
+ * Ad unit ids from AdMob (Apps -> your app -> Ad units). Set them as build variables:
+ *   VITE_ADMOB_ANDROID_BANNER, VITE_ADMOB_ANDROID_INTERSTITIAL, VITE_ADMOB_ANDROID_REWARDED
+ *   VITE_ADMOB_IOS_BANNER,     VITE_ADMOB_IOS_INTERSTITIAL,     VITE_ADMOB_IOS_REWARDED
+ * The AdMob *app* ids live in android/app/build.gradle (ADMOB_APP_ID_ANDROID) and ios/App/App/Info.plist.
+ */
+const pick = (live: string | undefined, test: string) => (ADS_LIVE && live ? live : test);
+export const ADMOB = {
+  android: {
+    banner: pick(env.VITE_ADMOB_ANDROID_BANNER, TEST_ADMOB.android.banner),
+    interstitial: pick(env.VITE_ADMOB_ANDROID_INTERSTITIAL, TEST_ADMOB.android.interstitial),
+    rewarded: pick(env.VITE_ADMOB_ANDROID_REWARDED, TEST_ADMOB.android.rewarded),
+  },
+  ios: {
+    banner: pick(env.VITE_ADMOB_IOS_BANNER, TEST_ADMOB.ios.banner),
+    interstitial: pick(env.VITE_ADMOB_IOS_INTERSTITIAL, TEST_ADMOB.ios.interstitial),
+    rewarded: pick(env.VITE_ADMOB_IOS_REWARDED, TEST_ADMOB.ios.rewarded),
+  },
+  isTesting: !ADS_LIVE,
+};
+
+/**
+ * RevenueCat *public* SDK keys (Project settings -> API keys): "goog_..." for Android and
+ * "appl_..." for iOS. They are meant to ship inside the app. Never put the secret key here.
+ * Without a key the app falls back to the simulated prototype store.
+ */
+export const REVENUECAT = {
+  androidKey: env.VITE_RC_ANDROID_KEY ?? '',
+  iosKey: env.VITE_RC_IOS_KEY ?? '',
+  /** entitlement that removes ads (RevenueCat -> Entitlements) */
+  noAdsEntitlement: env.VITE_RC_NO_ADS_ENTITLEMENT ?? 'no_ads',
 };
 
 /** Web: Google AdSense "H5 Games Ads" publisher id, e.g. ca-pub-123... Empty = simulated ads. */

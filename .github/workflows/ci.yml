@@ -47,6 +47,19 @@ jobs:
   android:
     name: Android · debug APK
     runs-on: ubuntu-latest
+    env:
+      # Public ids from Settings -> Secrets and variables -> Actions -> Variables.
+      VITE_ADMOB_ANDROID_BANNER: ${{ vars.ADMOB_ANDROID_BANNER }}
+      VITE_ADMOB_ANDROID_INTERSTITIAL: ${{ vars.ADMOB_ANDROID_INTERSTITIAL }}
+      VITE_ADMOB_ANDROID_REWARDED: ${{ vars.ADMOB_ANDROID_REWARDED }}
+      VITE_ADMOB_IOS_BANNER: ${{ vars.ADMOB_IOS_BANNER }}
+      VITE_ADMOB_IOS_INTERSTITIAL: ${{ vars.ADMOB_IOS_INTERSTITIAL }}
+      VITE_ADMOB_IOS_REWARDED: ${{ vars.ADMOB_IOS_REWARDED }}
+      VITE_RC_ANDROID_KEY: ${{ vars.RC_ANDROID_KEY }}
+      VITE_RC_IOS_KEY: ${{ vars.RC_IOS_KEY }}
+      ADMOB_APP_ID_ANDROID: ${{ vars.ADMOB_APP_ID_ANDROID }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,9 +80,83 @@ jobs:
           name: mosaic-rush-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
 
+  android-release:
+    name: Android · signed release (AAB for Google Play)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      # Public ids from Settings -> Secrets and variables -> Actions -> Variables.
+      VITE_ADMOB_ANDROID_BANNER: ${{ vars.ADMOB_ANDROID_BANNER }}
+      VITE_ADMOB_ANDROID_INTERSTITIAL: ${{ vars.ADMOB_ANDROID_INTERSTITIAL }}
+      VITE_ADMOB_ANDROID_REWARDED: ${{ vars.ADMOB_ANDROID_REWARDED }}
+      VITE_ADMOB_IOS_BANNER: ${{ vars.ADMOB_IOS_BANNER }}
+      VITE_ADMOB_IOS_INTERSTITIAL: ${{ vars.ADMOB_IOS_INTERSTITIAL }}
+      VITE_ADMOB_IOS_REWARDED: ${{ vars.ADMOB_IOS_REWARDED }}
+      VITE_RC_ANDROID_KEY: ${{ vars.RC_ANDROID_KEY }}
+      VITE_RC_IOS_KEY: ${{ vars.RC_IOS_KEY }}
+      ADMOB_APP_ID_ANDROID: ${{ vars.ADMOB_APP_ID_ANDROID }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
+      VITE_ADS_LIVE: ${{ vars.ADS_LIVE }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Check signing key
+        id: key
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "No ANDROID_KEYSTORE_BASE64 secret yet: skipping the signed release build."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build signed AAB + APK
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android && ./gradlew bundleRelease assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.ready == 'true'
+        with:
+          name: mosaic-rush-release
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/release/*.apk
+
   ios:
     name: iOS · simulator build
     runs-on: macos-15
+    env:
+      # Public ids from Settings -> Secrets and variables -> Actions -> Variables.
+      VITE_ADMOB_ANDROID_BANNER: ${{ vars.ADMOB_ANDROID_BANNER }}
+      VITE_ADMOB_ANDROID_INTERSTITIAL: ${{ vars.ADMOB_ANDROID_INTERSTITIAL }}
+      VITE_ADMOB_ANDROID_REWARDED: ${{ vars.ADMOB_ANDROID_REWARDED }}
+      VITE_ADMOB_IOS_BANNER: ${{ vars.ADMOB_IOS_BANNER }}
+      VITE_ADMOB_IOS_INTERSTITIAL: ${{ vars.ADMOB_IOS_INTERSTITIAL }}
+      VITE_ADMOB_IOS_REWARDED: ${{ vars.ADMOB_IOS_REWARDED }}
+      VITE_RC_ANDROID_KEY: ${{ vars.RC_ANDROID_KEY }}
+      VITE_RC_IOS_KEY: ${{ vars.RC_IOS_KEY }}
+      ADMOB_APP_ID_ANDROID: ${{ vars.ADMOB_APP_ID_ANDROID }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

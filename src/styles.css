@@ -248,3 +248,5 @@ body[data-screen='home'] .home { padding-bottom: calc(var(--safe-bottom) + 62px)
 .win-trophy { font-size: 110px; line-height: 1.2; padding: 10px 40px; }
 .q.small { width: 74px; height: 74px; border-radius: 10px; background: repeating-linear-gradient(45deg, #f2eef8 0 8px, #e9e3f5 8px 16px); display: grid; place-items: center; font-size: 30px; font-weight: 700; color: #b9b0e3; }
 .board-wrap canvas { touch-action: none; cursor: pointer; }
+
+.link.restore { color: var(--purple2); text-decoration: underline; align-self: center; }

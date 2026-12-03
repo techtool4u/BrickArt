@@ -6,7 +6,7 @@ import { Game } from './game/engine';
 import { carefulMove } from './game/solver';
 import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
-import { PRODUCTS, product, purchase, type Product } from './iap/store';
+import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
 import { loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
 import { confirmDialog, fmt, h, modal, toast } from './ui/dom';
@@ -25,6 +25,7 @@ const dailyIndex = () => pictureLevelIndex(PICTURE_ARTS.length + (dayNumber() % 
 export class App {
   save: SaveData = loadSave();
   ads = new AdManager(this.save);
+  store: StoreProvider = new SimulatedStore(confirmDialog);
   private root = document.getElementById('app')!;
   private cleanup: (() => void) | null = null;
   private timer = 0;
@@ -33,6 +34,7 @@ export class App {
     fxSettings.sound = this.save.settings.sound;
     fxSettings.haptics = this.save.settings.haptics;
     await this.ads.init();
+    await this.initStore();
     this.home();
     if (touchStreak(this.save)) {
       const reward = Math.min(this.save.streak.count, 7) * 20;
@@ -45,6 +47,47 @@ export class App {
           buttons: [{ label: 'Collect', class: 'gold', onClick: () => (sfx.coin(), this.home()) }],
         });
       }, 300);
+    }
+  }
+
+  /** Real store on Android/iOS (RevenueCat), simulated on the web; shows store prices. */
+  private async initStore() {
+    try {
+      this.store = await createStore(confirmDialog);
+      const prices = await this.store.prices();
+      for (const p of PRODUCTS) if (prices[p.id]) p.price = prices[p.id];
+      // re-apply one-time purchases (e.g. No Ads after a reinstall or on a new phone)
+      if (this.store.real) this.applyOwned(await this.store.owned());
+    } catch (e) {
+      console.warn('[iap] store unavailable', e);
+    }
+  }
+
+  /** Unlock one-time products the store says the player owns. Coins are never re-granted. */
+  private applyOwned(ids: string[]): number {
+    let restored = 0;
+    for (const id of ids) {
+      const p = PRODUCTS.find((x) => x.id === id);
+      if (!p || p.consumable) continue;
+      if (!this.save.purchased.includes(id)) {
+        this.save.purchased.push(id);
+        restored++;
+      }
+      if (p.removesAds && !this.save.ads.noAds) this.ads.onPurchase(true);
+    }
+    persist(this.save);
+    return restored;
+  }
+
+  async restorePurchases() {
+    if (!this.store.real) return toast('Restore works in the Android/iOS app');
+    try {
+      const owned = await this.store.restore();
+      this.applyOwned(owned);
+      toast(owned.length ? `Restored: ${owned.map((id) => product(id).title).join(', ')}` : 'No previous purchases found');
+      if (document.body.dataset.screen === 'shop') this.shop();
+    } catch {
+      toast('Could not reach the store. Try again later.');
     }
   }
 
@@ -119,7 +162,7 @@ export class App {
         railBtn('🖼️', 'Gallery', () => this.gallery(), String(s.gallery.length), 'pink'),
       ),
       rail('right',
-        !starterOwned ? railBtn('🎁', '$1.99', () => this.buy(product('starter_pack')), 'SALE', 'gold') : null,
+        !starterOwned ? railBtn('🎁', product('starter_pack').price, () => this.buy(product('starter_pack')), 'SALE', 'gold') : null,
         !s.ads.noAds ? railBtn('🚫', 'No Ads', () => this.buy(product('no_ads')), undefined, 'blue') : null,
         railBtn('🛒', 'Shop', () => this.shop(), undefined, 'pink'),
       ),
@@ -185,8 +228,8 @@ export class App {
       view.syncCapacity();
     };
 
-    // debug/test hook: lets automated play-tests tap like a finger would
-    (window as unknown as { mosaicDebug: unknown }).mosaicDebug = {
+    // debug/test hook for automated play-tests: only in dev builds or with ?debug=1
+    if (import.meta.env.DEV || new URLSearchParams(location.search).get('debug') === '1') (window as unknown as { mosaicDebug: unknown }).mosaicDebug = {
       game,
       tap: (bi: number) => view.onTap?.(bi),
       smartTap: () => { const bi = carefulMove(game); if (bi >= 0) view.onTap?.(bi); return bi; },
@@ -392,7 +435,7 @@ export class App {
           },
         },
         {
-          label: h('span', {}, '💎 Rescue Pack · +15 space, 1,000 🪙 · ', h('b', {}, '$1.99')),
+          label: h('span', {}, '💎 Rescue Pack · +15 space, 1,000 🪙 · ', h('b', {}, product('rescue_pack').price)),
           class: 'gold',
           onClick: async () => {
             if (await this.buy(product('rescue_pack'), false)) {
@@ -460,8 +503,16 @@ export class App {
   }
 
   async buy(p: Product, goHome = true): Promise<boolean> {
-    const ok = await purchase(p, confirmDialog);
-    if (!ok) return false;
+    if (!p.consumable && this.save.purchased.includes(p.id)) {
+      toast('You already own this');
+      return false;
+    }
+    const result = await this.store.buy(p);
+    if (result === 'cancelled') return false;
+    if (result === 'error') {
+      toast('Purchase failed. You were not charged.');
+      return false;
+    }
     const s = this.save;
     if (p.grant.coins) s.coins += p.grant.coins;
     if (p.grant.boosters) for (const b of BOOSTERS) s.boosters[b.id] += p.grant.boosters;
@@ -544,13 +595,14 @@ export class App {
           h('div', { class: 'offer-row end' }, h('span', { class: 'value' }, starter.tag ?? ''), h('s', {}, '$9.99'), h('button', { class: 'btn gold', onclick: () => this.buy(starter) }, starter.price)),
         ) : null,
         h('div', { class: 'two' },
-          h('div', { class: 'tile' }, h('div', { class: 'ti' }, '🚫📺'), h('b', {}, 'No Ads'), h('small', {}, s.ads.noAds ? 'Owned ✓' : 'Forever. Rewards stay free'), h('button', { class: 'btn green sm', disabled: s.ads.noAds, onclick: () => this.buy(product('no_ads')) }, s.ads.noAds ? 'Owned' : '$4.99')),
+          h('div', { class: 'tile' }, h('div', { class: 'ti' }, '🚫📺'), h('b', {}, 'No Ads'), h('small', {}, s.ads.noAds ? 'Owned ✓' : 'Forever. Rewards stay free'), h('button', { class: 'btn green sm', disabled: s.ads.noAds, onclick: () => this.buy(product('no_ads')) }, s.ads.noAds ? 'Owned' : product('no_ads').price)),
           h('div', { class: 'tile dark' }, h('div', { class: 'ti' }, '👑'), h('b', {}, 'VIP Club'), h('small', {}, 'No ads · 2× coins · daily gift'), h('button', { class: 'btn gold sm', onclick: () => toast('VIP subscription: coming in the live-ops build') }, '$6.99/mo')),
         ),
         h('div', { class: 'free-row' }, h('span', { class: 'fi' }, '📺'), h('div', {}, h('b', {}, 'Free Coins'), h('small', {}, `Watch a video · ${left}/5 left today`)), h('button', { class: 'btn green sm', disabled: left <= 0, onclick: () => this.freeCoins() }, `+${ECONOMY.freeCoinsAmount} 🪙`)),
         h('div', { class: 'section' }, 'COINS'),
         coinsGrid,
-        h('p', { class: 'fine' }, 'Prototype store: purchases are simulated, nothing is charged.'),
+        h('button', { class: 'link restore', onclick: () => this.restorePurchases() }, 'Restore purchases'),
+        h('p', { class: 'fine' }, this.store.real ? 'Payments are handled by Google Play / the App Store.' : 'Prototype store: purchases are simulated, nothing is charged.'),
       ),
     );
     this.mount('shop', el);
@@ -629,13 +681,14 @@ export class App {
         toggle('Sound', 'sound'),
         toggle('Haptics', 'haptics'),
         h('div', { class: 'debug' },
-          h('div', {}, `Ad provider: ${this.ads.providerName}`),
+          h('div', {}, `Ad provider: ${this.ads.providerName} · Store: ${this.store.name}`),
           h('div', {}, `Rewarded views: ${s.stats.rewardedViews} · Interstitials: ${s.stats.interstitials}`),
           h('div', {}, `Wins: ${s.stats.levelsWon} · Losses: ${s.stats.levelsLost} · Purchases: ${s.stats.purchases}`),
           h('div', {}, AD_TEST_MODE ? 'Ad test mode ON' : 'Tip: add ?adtest=1 to the URL to test interstitials early'),
         ),
       ),
       buttons: [
+        { label: 'Restore purchases', class: 'purple', onClick: () => this.restorePurchases() },
         { label: 'Reset progress', class: 'ghost', onClick: async () => {
           if (await confirmDialog('Delete all progress?')) {
             localStorage.clear();
