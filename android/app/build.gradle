@@ -7,7 +7,7 @@ android {
         applicationId "com.techtool4u.brickart"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("VERSION_CODE") ?: "1").toInteger()
+        versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
         versionName System.getenv("VERSION_NAME") ?: "1.0"
         // AdMob app id: set ADMOB_APP_ID_ANDROID (env var or gradle property) for release builds.
         // Falls back to Google's test app id, which only serves test ads.
