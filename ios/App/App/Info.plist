@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Stone Rush</string>
+        <string>Mosaic Rush</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -69,7 +69,7 @@
 	<string>ca-app-pub-3940256099942544~1458002511</string>
 	<!-- App Tracking Transparency prompt text (shown before personalized ads) -->
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Your data will be used to show you more relevant ads and keep Stone Rush free.</string>
+	<string>Your data will be used to show you more relevant ads and keep Mosaic Rush free.</string>
 	<!-- SKAdNetwork ids: Google. Add the ids of every mediation network you enable. -->
 	<key>SKAdNetworkItems</key>
 	<array>

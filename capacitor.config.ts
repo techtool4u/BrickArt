@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.techtool4u.brickart',
-  appName: 'Stone Rush',
+  appName: 'Mosaic Rush',
   webDir: 'dist',
   backgroundColor: '#e9e6ff',
   ios: { contentInset: 'never' },
