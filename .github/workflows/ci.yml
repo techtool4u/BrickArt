@@ -109,6 +109,10 @@ jobs:
       - name: Check signing key
         id: key
         run: |
+          # report which signing secrets this job can see (presence only, never values)
+          for n in KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -n "${!n}" ]; then echo "secret check: $n = set"; else echo "secret check: $n = MISSING"; fi
+          done
           if [ -z "$KEYSTORE_B64" ]; then
             echo "No ANDROID_KEYSTORE_BASE64 secret yet: skipping the signed release build."
             echo "ready=false" >> "$GITHUB_OUTPUT"
