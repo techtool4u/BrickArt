@@ -7,6 +7,7 @@ import { carefulMove } from './game/solver';
 import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
 import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
+import { askForReview, shouldAskForReview } from './meta/review';
 import { loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
 import { confirmDialog, fmt, h, modal, toast } from './ui/dom';
@@ -472,6 +473,8 @@ export class App {
       wrap.remove();
       await this.ads.maybeInterstitial(level.index + 1);
       this.home();
+      // every 3 levels won: show the store's own rating card once the map is back on screen
+      if (shouldAskForReview(s)) setTimeout(() => void askForReview(s).then(() => persist(s)), 900);
     };
     const confetti = h('div', { class: 'confetti' });
     for (let i = 0; i < 60; i++) confetti.append(h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s;background:${['#ffc83d', '#ff5fa2', '#2fd27a', '#5aa9ff', '#fff'][i % 5]}` }));

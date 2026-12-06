@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLevel, isPictureLevel } from '../src/game/levels';
-import { playCarefully, playMindlessly } from '../src/game/solver';
+import { playCarefully, playCarefullyIrregular, playMindlessly } from '../src/game/solver';
 
 /** The conveyor only matters if careful play wins while mindless tapping usually jams. */
 const SORTING = Array.from({ length: 60 }, (_, i) => i).filter((i) => !isPictureLevel(i));
@@ -11,6 +11,17 @@ describe('difficulty', () => {
       const lost = SORTING.filter((i) => playCarefully(buildLevel(i), speed).status !== 'won');
       expect(lost.map((i) => i + 1)).toEqual([]);
     }
+  });
+
+  it('irregular, human-like tap rhythms almost never lose (fresh seeds, not used by the generator)', () => {
+    let runs = 0;
+    let lost = 0;
+    for (const i of SORTING) for (let s = 1; s <= 4; s++) {
+      runs++;
+      if (playCarefullyIrregular(buildLevel(i), 424242 + s * 7919 + i * 31, 4).status !== 'won') lost++;
+    }
+    console.log(`irregular rhythm: lost ${lost}/${runs} runs`);
+    expect(lost / runs).toBeLessThan(0.03);
   });
 
   it('mindless fast tapping jams on most sorting levels after the tutorial', () => {

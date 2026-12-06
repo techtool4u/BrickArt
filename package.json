@@ -10,10 +10,12 @@
     "test": "vitest run",
     "cap:sync": "npm run build && cap sync",
     "android": "npm run cap:sync && cap open android",
-    "ios": "npm run cap:sync && cap open ios"
+    "ios": "npm run cap:sync && cap open ios",
+    "e2e": "node scripts/e2e-smoke.cjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.5.1",
+    "@capacitor-community/in-app-review": "^8.0.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.3",
     "@capacitor/haptics": "^8.0.2",

@@ -1,4 +1,5 @@
 import { Game } from './engine';
+import { rng } from './rng';
 import type { LevelDef } from './types';
 
 /**
@@ -20,6 +21,35 @@ export function playCarefully(level: LevelDef, tapEvery = 2, maxSteps = 200_000)
     g.step();
   }
   return g;
+}
+
+/**
+ * Careful player with an irregular rhythm, like a real person: the gap between taps is a
+ * random 1..maxGap steps (deterministic for a given seed).
+ */
+export function playCarefullyIrregular(level: LevelDef, seed: number, maxGap: number, maxSteps = 200_000): Game {
+  const g = new Game(level);
+  const r = rng(seed);
+  let next = 0;
+  for (let t = 0; t < maxSteps && g.status === 'playing'; t++) {
+    if (t >= next) {
+      const b = carefulMove(g);
+      if (b >= 0) g.tap(b);
+      next = t + 1 + Math.floor(r() * maxGap);
+    }
+    g.step();
+  }
+  return g;
+}
+
+/**
+ * A level is fair when the careful player wins at steady fast, medium and slow rhythms and
+ * with several irregular rhythms.
+ */
+export function isFair(level: LevelDef): boolean {
+  if (![2, 3, 4, 5].every((speed) => playCarefully(level, speed).status === 'won')) return false;
+  for (const maxGap of [3, 6]) for (let s = 1; s <= 4; s++) if (playCarefullyIrregular(level, 7000 + s * 97 + maxGap, maxGap).status !== 'won') return false;
+  return true;
 }
 
 /** Mindless player: taps the first uncovered box that fits, as fast as possible. */

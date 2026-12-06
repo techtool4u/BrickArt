@@ -83,6 +83,9 @@ describe('Generated levels', () => {
       const lvl = buildLevel(i);
       const g = new Game(lvl);
       lvl.palette.forEach((_, c) => expect(g.beadsLeft(c)).toBe(g.emptySlots(c)));
+      // every box lies inside the board, and something can be tapped at the start
+      for (const b of lvl.boxes) expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= lvl.boardW && b.y + b.h <= lvl.boardH).toBe(true);
+      expect(g.boxes.some((b) => g.tappable(b) && g.fits(b))).toBe(true);
       expect(playCarefully(lvl).status).toBe('won');
     });
   }

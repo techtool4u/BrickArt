@@ -1,7 +1,7 @@
 import { ARTS, COLORS, type Art } from './art';
 import { overlaps } from './engine';
 import { randInt, rng } from './rng';
-import { playCarefully, playMindlessly } from './solver';
+import { isFair, playMindlessly } from './solver';
 import type { BoxDef, LevelDef } from './types';
 
 /** Bright, easy-to-tell-apart colours for sorting levels. */
@@ -172,8 +172,7 @@ function tapOrder(boxes: Pick<BoxDef, 'id' | 'x' | 'y' | 'w' | 'h' | 'z'>[]): nu
 
 function sortingLevel(index: number): LevelDef {
   const t = tuningFor(index);
-  const fair = (l: LevelDef) =>
-    [2, 3, 4, 5].every((speed) => playCarefully(l, speed).status === 'won') && (index >= 2 || playMindlessly(l).status === 'won');
+  const fair = (l: LevelDef) => isFair(l) && (index >= 2 || playMindlessly(l).status === 'won');
   let level = makeSorting(index, t, 0);
   for (let attempt = 1; !fair(level) && attempt < 60; attempt++) {
     // relax gradually: less disorder, a longer conveyor, then a lower, smaller pile
@@ -267,8 +266,7 @@ function pictureLevel(index: number): LevelDef {
   const base = { window: Math.min(4, 1 + Math.floor(n / 2)), capacity: Math.max(18, 26 - n) };
   // the first picture level (level 5) is a gentle introduction that even mindless tapping wins
   if (n === 0) Object.assign(base, { window: 0, capacity: 32 });
-  const fair = (l: LevelDef) =>
-    [2, 3, 4, 5].every((speed) => playCarefully(l, speed).status === 'won') && (n > 0 || playMindlessly(l).status === 'won');
+  const fair = (l: LevelDef) => isFair(l) && (n > 0 || playMindlessly(l).status === 'won');
   let level = makePicture(index, base.window, base.capacity, 0);
   for (let attempt = 1; !fair(level) && attempt < 40; attempt++) {
     level = makePicture(index, Math.max(0, base.window - Math.floor(attempt / 6)), base.capacity + Math.floor(attempt / 10) * 4, attempt);
@@ -329,7 +327,8 @@ function makePicture(index: number, window: number, capacity: number, attempt: n
     const c = assigned.get(p.id)!;
     const [w, h] = c.beads > p.w * p.h ? sizeOf(c.beads) : [p.w, p.h];
     const content = Array.from({ length: w * h }, (_, i) => (i < c.beads ? c.color : -1));
-    return { ...p, w, h, frame: [], content, tint: c.color };
+    // a box that had to grow must still fit inside the board
+    return { ...p, x: Math.min(p.x, boardW - w), w, h, frame: [], content, tint: c.color };
   });
   const boardH = Math.max(...boxes.map((b) => b.y + b.h));
   return {
