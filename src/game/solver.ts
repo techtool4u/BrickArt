@@ -48,7 +48,8 @@ export function playCarefullyIrregular(level: LevelDef, seed: number, maxGap: nu
  */
 export function isFair(level: LevelDef): boolean {
   if (![2, 3, 4, 5].every((speed) => playCarefully(level, speed).status === 'won')) return false;
-  for (const maxGap of [3, 6]) for (let s = 1; s <= 4; s++) if (playCarefullyIrregular(level, 7000 + s * 97 + maxGap, maxGap).status !== 'won') return false;
+  // human rhythms: quick, relaxed and slow irregular tapping, 5 rhythms each
+  for (const maxGap of [3, 5, 8]) for (let s = 1; s <= 5; s++) if (playCarefullyIrregular(level, 7000 + s * 97 + maxGap, maxGap).status !== 'won') return false;
   return true;
 }
 

@@ -283,8 +283,10 @@ const check = (name, cond, detail = '') => (cond ? pass(name, detail) : fail(nam
         await yes();
       } else pass('fail: (level won after coin continue)');
     } else pass('fail: (level won after ad continue)');
-    if ((await state()).screen === 'game') { await page.click('.hud .pill >> text=✕'); await wait(200); await yes(); }
-    if (await page.$('.win')) { await page.click('.win >> text=only'); await wait(500); }
+    // leave the level: claim a win (the win screen covers the game), or quit
+    await wait(1500);
+    if (await page.$('.win')) { await page.click('.win >> text=only'); await wait(800); if (await page.$('.sim-ad')) await watchAd(); }
+    else if ((await state()).screen === 'game') { await page.click('.hud .pill >> text=✕'); await wait(200); if (await page.$('.modal-card >> text=Yes')) await yes(); }
     // give up path
     if (await forceFail(9)) {
       const lives = (await state()).lives;
