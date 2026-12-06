@@ -1,4 +1,4 @@
-"""Writes the Mosaic Rush icon/splash SVG sources into assets/ (render with scripts/render-icons.cjs)."""
+"""Writes the Stone Rush icon/splash SVG sources into assets/ (render with scripts/render-icons.cjs)."""
 import math
 
 def bead(cx, cy, r, color):
@@ -73,6 +73,6 @@ open('assets/icon-foreground.svg', 'w').write(svg(S, tray(S / 2, S / 2 + 30, 0.7
 # splash: icon art in the middle of a big purple screen
 SP = 2732
 open('assets/splash.svg', 'w').write(svg(SP, f'<g transform="translate({SP/2 - 512},{SP/2 - 560})">' + ring(S, 92, 64) + tray(S / 2, S / 2 + 50, 1.0) + '</g>'
-     + f'<text x="{SP/2}" y="{SP/2 + 620}" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="700" font-size="150" fill="#fff">Mosaic Rush</text>'))
+     + f'<text x="{SP/2}" y="{SP/2 + 620}" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="700" font-size="150" fill="#fff">Stone Rush</text>'))
 open('assets/splash-dark.svg', 'w').write(open('assets/splash.svg').read())
 print('ok')

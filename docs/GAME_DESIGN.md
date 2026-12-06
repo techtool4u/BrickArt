@@ -1,6 +1,6 @@
-# Mosaic Rush — Game Design, Monetization & Marketing Plan
+# Stone Rush — Game Design, Monetization & Marketing Plan
 
-> Working title: **Mosaic Rush** (a placeholder you can change). This is an *original* game in the color-match pixel-art puzzle genre that Brick Factory! is part of. Don't reuse Brick Factory's name, art, levels or look. Also avoid "toy brick with studs" visuals, which can be trade dress owned by brick-toy makers. Mosaic Rush uses glossy **beads** instead.
+> Working title: **Stone Rush** (a placeholder you can change). This is an *original* game in the color-match pixel-art puzzle genre that Brick Factory! is part of. Don't reuse Brick Factory's name, art, levels or look. Also avoid "toy brick with studs" visuals, which can be trade dress owned by brick-toy makers. Stone Rush uses glossy **beads** instead.
 
 Mockups: `docs/mockups/01-gameplay.png` … `docs/mockups/07-gallery-daily.png`.
 
@@ -193,7 +193,7 @@ Target revenue split by month 6: **~55% ads / 45% IAP**. Puzzle games skew towar
 - Produce **10–20 new creatives per week**; kill losers after 3–5 days.
 
 **ASO:**
-- Title: "Mosaic Rush: Color Bead Puzzle". Subtitle: "Satisfying Pixel Art Match".
+- Title: "Stone Rush: Color Bead Puzzle". Subtitle: "Satisfying Pixel Art Match".
 - First screenshot = the most satisfying gameplay moment, with big text "MATCH THE COLORS • RELAX". Preview video = time-lapse.
 - Ask for ratings at a *happy* moment (after a 3-star Boss Art level), never after a fail.
 - Localize store pages; A/B test icons (bead heart vs bead animal).

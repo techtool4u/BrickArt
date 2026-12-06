@@ -1,11 +1,13 @@
 /**
  * Builds the Play Store screenshots (1080x1920) and feature graphic (1024x500) in docs/store/
  * from raw in-game captures. Usage: node scripts/store-graphics.cjs <folder with raw captures>
+ * Feature graphic only (no captures needed): node scripts/store-graphics.cjs --feature-only
  */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
+const FEATURE_ONLY = process.argv[2] === '--feature-only';
 const RAW = process.argv[2];
 const OUT = path.join(__dirname, '..', 'docs', 'store');
 const b64 = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
@@ -37,7 +39,7 @@ const confetti = (w, h, n, seed) => {
 (async () => {
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-  for (const [i, [name, title, sub, c1, c2]] of slides.entries()) {
+  for (const [i, [name, title, sub, c1, c2]] of (FEATURE_ONLY ? [] : slides).entries()) {
     const img = b64(path.join(RAW, name + '.png'));
     await page.setContent(`<html><head>${FONT}<style>
       body{margin:0;width:1080px;height:1920px;overflow:hidden;font-family:Fredoka,sans-serif;background:linear-gradient(160deg,${c1},${c2});position:relative}
@@ -62,7 +64,7 @@ const confetti = (w, h, n, seed) => {
     h1{position:absolute;left:480px;top:120px;margin:0;color:#fff;font-size:92px;font-weight:700;line-height:1;text-shadow:0 6px 0 rgba(0,0,0,.2)}
     p{position:absolute;left:484px;top:240px;margin:0;color:#ffe066;font-size:40px;font-weight:600}
     small{position:absolute;left:486px;top:300px;color:rgba(255,255,255,.88);font-size:28px;font-weight:500}
-  </style></head><body><div class="beads">${confetti(1024, 500, 18, 31)}</div><div class="icon">${icon}</div><h1>Mosaic Rush</h1><p>Sort beads · Build pictures</p><small>A relaxing color-sorting puzzle</small></body></html>`);
+  </style></head><body><div class="beads">${confetti(1024, 500, 18, 31)}</div><div class="icon">${icon}</div><h1>Stone Rush</h1><p>Sort beads · Build pictures</p><small>A relaxing color-sorting puzzle</small></body></html>`);
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(OUT, 'feature-graphic.png'), clip: { x: 0, y: 0, width: 1024, height: 500 } });
   await b.close();

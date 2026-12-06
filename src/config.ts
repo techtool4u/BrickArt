@@ -6,7 +6,7 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 /** `?adtest=1` lowers ad thresholds so every placement can be tried in the first minutes. */
 export const AD_TEST_MODE = params.get('adtest') === '1';
 
-export const GAME_TITLE = 'Mosaic Rush';
+export const GAME_TITLE = 'Stone Rush';
 
 /** Public privacy policy (hosted with the web version on GitHub Pages). */
 export const PRIVACY_URL = 'https://techtool4u.github.io/BrickArt/privacy.html';

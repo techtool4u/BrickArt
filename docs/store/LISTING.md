@@ -1,11 +1,11 @@
-# Google Play store listing: Mosaic Rush
+# Google Play store listing: Stone Rush
 
 Copy each field into **Play Console → Grow users → Store presence → Main store listing**.
 The character limits are Play's; every field below fits.
 
 ## App name (max 30)
 ```
-Mosaic Rush: Color Sort Puzzle
+Stone Rush: Color Sort Puzzle
 ```
 (30 characters)
 
@@ -19,7 +19,7 @@ Tap boxes, sort colorful beads on the conveyor and build pixel-art pictures!
 ```
 Tap. Sort. Watch it click into place! 🎨
 
-Mosaic Rush is a relaxing color-sorting puzzle with a satisfying twist: every box you tap pours its glossy beads onto a conveyor belt, and each bead rides around the board until it drops into a box of its own color. Fill a box and it pops away, uncovering the boxes stacked underneath.
+Stone Rush is a relaxing color-sorting puzzle with a satisfying twist: every box you tap pours its glossy beads onto a conveyor belt, and each bead rides around the board until it drops into a box of its own color. Fill a box and it pops away, uncovering the boxes stacked underneath.
 
 Sounds easy? The conveyor only has so much room. Send the wrong colors at the wrong time and it jams! Pick your boxes wisely, keep the belt moving and clear the whole pile.
 
@@ -46,9 +46,9 @@ Every few levels you play a picture level: beads stack up from the bottom and a 
 • Bright colors, smooth animations and satisfying sounds
 • Plays offline, no Wi-Fi needed
 
-Relax, sort and create your own colorful collection in Mosaic Rush!
+Relax, sort and create your own colorful collection in Stone Rush!
 
-Mosaic Rush is free to play. It contains ads and offers optional in-app purchases, including a one-time purchase to remove ads.
+Stone Rush is free to play. It contains ads and offers optional in-app purchases, including a one-time purchase to remove ads.
 ```
 
 ## App category
@@ -71,7 +71,7 @@ Suggested screenshot order: 1 conveyor, 2 stacked boxes, 3 picture level, 4 mast
 
 ## Release notes for the first release (max 500)
 ```
-Welcome to Mosaic Rush! 🎉
+Welcome to Stone Rush! 🎉
 • Tap boxes and sort beads on the conveyor
 • Picture levels with 45 pixel-art pictures to collect
 • Daily picture puzzle with double rewards

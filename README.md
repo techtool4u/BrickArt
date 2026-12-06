@@ -1,4 +1,4 @@
-# Mosaic Rush (BrickArt prototype)
+# Stone Rush (BrickArt prototype)
 
 A color-sorting box puzzle with collectible pixel-art pictures, for **Android, iOS and Web**, with
 ads and in-app purchases built in. Tap boxes to send their beads around a conveyor into the box of
