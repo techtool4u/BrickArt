@@ -25,6 +25,7 @@ jobs:
       - run: npm run build
         env:
           VITE_ADSENSE_CLIENT: ${{ vars.ADSENSE_CLIENT }}
+          ADMOB_APP_ID_ANDROID: ${{ vars.ADMOB_APP_ID_ANDROID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

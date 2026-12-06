@@ -251,3 +251,5 @@ body[data-screen='home'] .home { padding-bottom: calc(max(var(--safe-bottom), va
 .board-wrap canvas { touch-action: none; cursor: pointer; }
 
 .link.restore { color: var(--purple2); text-decoration: underline; align-self: center; }
+
+.privacy-link { color: var(--purple2); font-weight: 600; text-align: center; }

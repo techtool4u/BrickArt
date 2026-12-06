@@ -120,8 +120,12 @@ upload the first AAB.
 
 ## 5. Before going live
 
-- [ ] Privacy policy page (required by both stores and AdMob), plus a support email
-- [ ] `app-ads.txt` on your domain
+- [x] **App icon & splash:** done. Store icon: `docs/store/play-icon-512.png`. To regenerate, run `npm run icons`, which uses `scripts/make-icons.py`.
+- [x] **Privacy policy:** `https://techtool4u.github.io/BrickArt/privacy.html`. It's live once GitHub Pages is on (Settings → Pages → Source: GitHub Actions). Use this URL in Play Console → App content → Privacy policy. The game links to it from Settings.
+- [ ] Add a support email to the policy's Contact section (currently GitHub issues) and to the Play listing
+- [ ] **app-ads.txt:** the web build writes it automatically from `ADMOB_APP_ID_ANDROID`. AdMob looks for it at the **root of your developer website's domain**:
+  - With a custom domain (e.g. `mosaicrush.com`, pointed at GitHub Pages), it's served at `https://mosaicrush.com/app-ads.txt` ✅
+  - With a GitHub Pages address, the root is `https://techtool4u.github.io/`, so the file must be in a repo named `techtool4u.github.io`. Copy the same single line there.
 - [ ] Test real purchases with license/sandbox testers: buy, cancel, **Restore purchases**, reinstall → No Ads comes back
 - [ ] Test ads on a test device: banner on home, interstitial after level 10, rewarded ×3 / continue
 - [ ] Set `ADS_LIVE=1` and build the release

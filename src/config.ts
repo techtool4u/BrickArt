@@ -8,6 +8,9 @@ export const AD_TEST_MODE = params.get('adtest') === '1';
 
 export const GAME_TITLE = 'Mosaic Rush';
 
+/** Public privacy policy (hosted with the web version on GitHub Pages). */
+export const PRIVACY_URL = 'https://techtool4u.github.io/BrickArt/privacy.html';
+
 export const AD_RULES = {
   interstitial: {
     minLevel: AD_TEST_MODE ? 1 : 10, // never before this level number is completed

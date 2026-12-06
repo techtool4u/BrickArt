@@ -16,3 +16,5 @@ ios/App/Pods/
 ios/DerivedData/
 *.xcuserstate
 xcuserdata/
+# generated at build time from ADMOB_APP_ID_ANDROID
+public/app-ads.txt

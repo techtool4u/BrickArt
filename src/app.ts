@@ -1,7 +1,7 @@
 import { AdManager } from './ads';
 import { dayKey } from './ads/policy';
 import type { RewardedPlacement } from './ads/types';
-import { AD_RULES, AD_TEST_MODE, ECONOMY, GAME_TITLE } from './config';
+import { AD_RULES, AD_TEST_MODE, ECONOMY, GAME_TITLE, PRIVACY_URL } from './config';
 import { Game } from './game/engine';
 import { carefulMove } from './game/solver';
 import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
@@ -689,6 +689,7 @@ export class App {
           h('div', {}, `Wins: ${s.stats.levelsWon} · Losses: ${s.stats.levelsLost} · Purchases: ${s.stats.purchases}`),
           h('div', {}, AD_TEST_MODE ? 'Ad test mode ON' : 'Tip: add ?adtest=1 to the URL to test interstitials early'),
         ),
+        h('a', { class: 'privacy-link', href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, 'Privacy policy'),
       ),
       buttons: [
         { label: 'Restore purchases', class: 'purple', onClick: () => this.restorePurchases() },
