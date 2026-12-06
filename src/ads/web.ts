@@ -71,6 +71,7 @@ export class WebAdProvider implements AdProvider {
     slot.hidden = false;
     // H5 Games Ads has no banner format; use a mock here, or an AdSense display unit in production.
     slot.innerHTML = `<div class="mock-banner">AD · banner 320×50 <small>(test)</small></div>`;
+    document.documentElement.style.setProperty('--banner-h', `${slot.offsetHeight}px`);
   }
 
   async hideBanner() {
@@ -78,6 +79,7 @@ export class WebAdProvider implements AdProvider {
     if (slot) {
       slot.hidden = true;
       slot.innerHTML = '';
+      document.documentElement.style.setProperty('--banner-h', '0px');
     }
   }
 }
