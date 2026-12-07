@@ -142,6 +142,15 @@ jobs:
           npm run build
           npx cap sync android
           cd android && ./gradlew bundleRelease assembleRelease --no-daemon
+      - name: Show upload certificate fingerprint (public; compare with Play Console -> App signing -> Upload key)
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          fp=$(keytool -printcert -jarfile android/app/build/outputs/bundle/release/*.aab | grep -E 'SHA1:|SHA256:')
+          echo "$fp"
+          echo "### AAB upload certificate" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "$fp" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.ready == 'true'
         with:
