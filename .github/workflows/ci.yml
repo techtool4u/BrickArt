@@ -32,7 +32,9 @@ jobs:
 
   deploy-web:
     name: Web · deploy to GitHub Pages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Skipped until GitHub Pages is enabled (Settings -> Pages -> Source: GitHub Actions)
+    # and the repository variable PAGES_ENABLED is set to 1.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == '1'
     needs: web
     runs-on: ubuntu-latest
     permissions:
