@@ -76,9 +76,22 @@ export const ADMOB = {
  * "appl_..." for iOS. They are meant to ship inside the app. Never put the secret key here.
  * Without a key the app falls back to the simulated prototype store.
  */
+/** Set to 1 by the signed release (Play/App Store) build in CI. */
+export const RELEASE_BUILD = env.VITE_RELEASE_BUILD === '1';
+
+/**
+ * RevenueCat Test Store keys ("test_...") make the SDK show "Wrong API Key" and close the app in
+ * store builds. Release builds therefore drop them and use the simulated store until a real
+ * "goog_..." / "appl_..." key is set.
+ */
+export const usableRcKey = (key: string | undefined, release: boolean): string => {
+  const k = (key ?? '').trim();
+  return release && k.startsWith('test_') ? '' : k;
+};
+
 export const REVENUECAT = {
-  androidKey: env.VITE_RC_ANDROID_KEY ?? '',
-  iosKey: env.VITE_RC_IOS_KEY ?? '',
+  androidKey: usableRcKey(env.VITE_RC_ANDROID_KEY, RELEASE_BUILD),
+  iosKey: usableRcKey(env.VITE_RC_IOS_KEY, RELEASE_BUILD),
   /** entitlement that removes ads (RevenueCat -> Entitlements) */
   noAdsEntitlement: env.VITE_RC_NO_ADS_ENTITLEMENT ?? 'no_ads',
 };
