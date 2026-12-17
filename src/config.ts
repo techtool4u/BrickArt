@@ -1,6 +1,6 @@
 /**
- * Central configuration. In production, mirror these values in Remote Config
- * (Firebase) so ad frequency and prices can be tuned without an app update.
+ * Central configuration. Ad frequency can be changed without an app update through
+ * config/remote.json (see src/meta/remote.ts); the values here are the built-in defaults.
  */
 const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 /** `?adtest=1` lowers ad thresholds so every placement can be tried in the first minutes. */
@@ -11,11 +11,15 @@ export const GAME_TITLE = 'Mosaic Rush';
 /** Public privacy policy (hosted with the web version on GitHub Pages). */
 export const PRIVACY_URL = 'https://techtool4u.github.io/BrickArt/privacy.html';
 
+const env0 = (import.meta.env ?? {}) as Record<string, string | undefined>;
+/** Where the app reads its remote settings (set VITE_REMOTE_CONFIG_URL to '' to turn it off). */
+export const REMOTE_CONFIG_URL = env0.VITE_REMOTE_CONFIG_URL ?? 'https://raw.githubusercontent.com/techtool4u/BrickArt/main/config/remote.json';
+
 export const AD_RULES = {
   interstitial: {
     minLevel: AD_TEST_MODE ? 1 : 10, // never before this level number is completed
     minSecondsSinceInstall: AD_TEST_MODE ? 0 : 180,
-    minLevelsBetween: 2,
+    minLevelsBetween: 3, // full-screen ad after every 3 completed levels (remote: interstitialEveryLevels)
     cooldownSec: AD_TEST_MODE ? 10 : 90,
     graceAfterRewardedSec: 60, // no interstitial right after a rewarded ad or purchase
   },

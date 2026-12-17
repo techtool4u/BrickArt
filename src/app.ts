@@ -8,7 +8,8 @@ import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldF
 import type { GameEvent, LevelDef } from './game/types';
 import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
 import { askForReview, shouldAskForReview } from './meta/review';
-import { loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
+import { loadRemoteConfig } from './meta/remote';
+import { helpSpace, loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
 import { confirmDialog, fmt, h, modal, toast } from './ui/dom';
 import { fxSettings, sfx } from './ui/fx';
@@ -34,6 +35,7 @@ export class App {
   async start() {
     fxSettings.sound = this.save.settings.sound;
     fxSettings.haptics = this.save.settings.haptics;
+    void loadRemoteConfig();
     await this.ads.init();
     await this.initStore();
     this.home();
@@ -193,6 +195,9 @@ export class App {
   private runLevel(level: LevelDef, daily: boolean) {
     const s = this.save;
     const game = new Game(level);
+    // a little help on a level the player keeps losing
+    const help = daily ? 0 : helpSpace(s, level.index);
+    game.capacity += help;
     const view = new BoardView();
     view.setGame(game);
     view.speed = s.settings.speed;
@@ -330,6 +335,7 @@ export class App {
     const quit = (lostLife: boolean) => {
       ended = true;
       if (lostLife) {
+        if (!daily) s.fails[level.index] = (s.fails[level.index] ?? 0) + 1;
         tickLives(s);
         s.lives = Math.max(0, s.lives - 1);
         s.stats.levelsLost++;
@@ -362,6 +368,7 @@ export class App {
       boosterBar,
     );
     this.mount('game', el);
+    if (help) toast(`🍀 A little help: +${help} conveyor space`);
 
     // the canvas is absolutely positioned, so the board area can shrink to whatever space the
     // panels below leave; re-fit whenever that space changes
@@ -466,6 +473,7 @@ export class App {
     const base = (ECONOMY.levelCoins + game.coins) * (daily ? 2 : 1);
     if (daily) s.dailyDone = dayKey(Date.now());
     else {
+      delete s.fails[level.index];
       s.stars[level.index] = Math.max(s.stars[level.index] ?? 0, stars);
       s.unlocked = Math.max(s.unlocked, level.index + 1);
     }

@@ -54,8 +54,16 @@ export function worldFor(index: number): string {
   return `World ${w + 1} · ${WORLDS[w % WORLDS.length]}`;
 }
 
+/**
+ * Breather: the level right after every Boss or Hard level (11, 16, 21, 26, ...) is a quick,
+ * relaxed win, so a tough level is always followed by a feel-good one.
+ */
+export function isBreather(index: number): boolean {
+  return index >= 10 && index % 5 === 0;
+}
+
 export function flavorFor(index: number): Flavor {
-  return index < 10 ? 'classic' : FLAVORS[index % FLAVORS.length];
+  return index < 10 || isBreather(index) ? 'classic' : FLAVORS[index % FLAVORS.length];
 }
 
 /**
@@ -67,16 +75,21 @@ export function tuningFor(index: number): Tuning {
   const loop = Math.floor(index / 40);
   const boss = (index + 1) % 10 === 0;
   const hard = !boss && (index + 1) % 5 === 0 && index >= 14;
-  const base = Math.min(index, 30) + loop * 6;
+  const breather = isBreather(index);
+  // a breather plays like an early level (about level 12); the first boss is a gentler intro boss
+  const full = Math.min(index, 30) + loop * 6;
+  const base = breather ? Math.min(full - 12, 12) : full;
+  const firstBoss = index === 9;
   const kind: LevelDef['kind'] = isPictureLevel(index) ? 'picture' : boss ? 'boss' : hard ? 'hard' : 'normal';
   if (index === 0) return { boxes: 2, colors: 2, layers: 1, capacity: 12, window: 0, twoColor: 0, big: 0, kind };
   if (index === 1) return { boxes: 4, colors: 4, layers: 1, capacity: 18, window: 0, twoColor: 0, big: 0, kind };
   if (index === 2) return { boxes: 8, colors: 6, layers: 2, capacity: 20, window: 2, twoColor: 0, big: 0, kind };
   const t: Tuning = {
-    boxes: Math.min(22, 8 + Math.floor(base * 0.6)) + (boss ? 4 : 0),
+    boxes: Math.min(22, 8 + Math.floor(base * 0.6)) + (boss ? (firstBoss ? 2 : 4) : 0),
     colors: Math.min(BOX_COLORS.length, 5 + Math.floor(base / 4)),
-    layers: index < 8 ? 2 : 3,
-    capacity: Math.max(14, 22 - Math.floor(base / 3)) - (hard ? 2 : 0),
+    layers: index < 8 || breather ? 2 : 3,
+    // early levels and breathers get extra conveyor room
+    capacity: Math.max(14, 22 - Math.floor(base / 3)) - (hard ? 2 : 0) + (index < 10 ? 2 : 0) + (breather ? 4 : 0) + (firstBoss ? 2 : 0),
     window: Math.min(10, 3 + Math.floor(base / 3)) + (hard ? 2 : 0),
     twoColor: index < 6 ? 0 : Math.min(0.5, 0.15 + base * 0.02),
     big: 0,
@@ -172,7 +185,9 @@ function tapOrder(boxes: Pick<BoxDef, 'id' | 'x' | 'y' | 'w' | 'h' | 'z'>[]): nu
 
 function sortingLevel(index: number): LevelDef {
   const t = tuningFor(index);
-  const fair = (l: LevelDef) => isFair(l) && (index >= 2 || playMindlessly(l).status === 'won');
+  // the tutorial levels and breathers must also forgive mindless tapping
+  const forgiving = index < 2 || isBreather(index);
+  const fair = (l: LevelDef) => isFair(l) && (!forgiving || playMindlessly(l).status === 'won');
   let level = makeSorting(index, t, 0);
   for (let attempt = 1; !fair(level) && attempt < 60; attempt++) {
     // relax gradually: less disorder, a longer conveyor, then a lower, smaller pile

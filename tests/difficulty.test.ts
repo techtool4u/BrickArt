@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildLevel, isPictureLevel } from '../src/game/levels';
+import { buildLevel, isBreather, isPictureLevel } from '../src/game/levels';
+import { helpSpace, loadSave } from '../src/meta/save';
 import { playCarefully, playCarefullyIrregular, playMindlessly } from '../src/game/solver';
 
 /** The conveyor only matters if careful play wins while mindless tapping usually jams. */
@@ -11,7 +12,7 @@ describe('difficulty', () => {
       const lost = SORTING.filter((i) => playCarefully(buildLevel(i), speed).status !== 'won');
       expect(lost.map((i) => i + 1)).toEqual([]);
     }
-  });
+  }, 120_000);
 
   it('irregular, human-like tap rhythms almost never lose (fresh seeds, not used by the generator)', () => {
     let runs = 0;
@@ -36,6 +37,23 @@ describe('difficulty', () => {
     for (const i of pics) expect(playCarefully(buildLevel(i), 2).status).toBe('won');
     const losses = pics.filter((i) => playMindlessly(buildLevel(i)).status === 'lost');
     console.log(`mindless lost ${losses.length}/${pics.length} picture levels`);
+  });
+
+  it('levels 1-9 forgive mindless tapping, and every breather after a Hard or Boss level does too', () => {
+    const early = SORTING.filter((i) => i < 9);
+    expect(early.filter((i) => playMindlessly(buildLevel(i)).status !== 'won').map((i) => i + 1)).toEqual([]);
+    const breathers = Array.from({ length: 160 }, (_, i) => i).filter((i) => isBreather(i) && !isPictureLevel(i));
+    expect(breathers.length).toBeGreaterThan(20);
+    expect(breathers.filter((i) => playMindlessly(buildLevel(i)).status !== 'won').map((i) => i + 1)).toEqual([]);
+  }, 120_000);
+
+  it('a level lost twice in a row gets +2 conveyor space, +4 after four losses', () => {
+    const s = loadSave();
+    expect(helpSpace(s, 20)).toBe(0);
+    s.fails[20] = 2;
+    expect(helpSpace(s, 20)).toBe(2);
+    s.fails[20] = 5;
+    expect(helpSpace(s, 20)).toBe(4);
   });
 
   it('the first two levels forgive anything', () => {

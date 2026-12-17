@@ -40,7 +40,8 @@ export class AdPolicy {
   /** Should an interstitial play after finishing `levelNumber` (1-based)? */
   canShowInterstitial(levelNumber: number, now: number): boolean {
     const r = this.rules.interstitial;
-    if (this.s.noAds || this.s.isPayer) return false;
+    // only No Ads (or the Starter Pack) removes ads; other purchases keep them
+    if (this.s.noAds) return false;
     if (levelNumber < r.minLevel) return false;
     if ((now - this.s.installedAt) / 1000 < r.minSecondsSinceInstall) return false;
     if (this.s.levelsSinceInterstitial < r.minLevelsBetween) return false;
@@ -70,7 +71,7 @@ export class AdPolicy {
   }
 
   showBanner(screen: string): boolean {
-    if (this.s.noAds || this.s.isPayer) return false;
+    if (this.s.noAds) return false;
     return !this.rules.banner.homeOnly || screen === 'home';
   }
 

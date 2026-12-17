@@ -41,11 +41,18 @@ describe('AdPolicy interstitials', () => {
     expect(p.canShowInterstitial(12, t + 30_000)).toBe(false);
     expect(p.canShowInterstitial(12, t + 61_000)).toBe(true);
   });
-  it('never for payers or No Ads owners; banner hidden too', () => {
+  it('never for No Ads owners; banner hidden too', () => {
     const p = ready();
-    p.onPurchase(T0, false);
+    p.onPurchase(T0, true);
     expect(p.canShowInterstitial(20, T0 + 60 * min)).toBe(false);
     expect(p.showBanner('home')).toBe(false);
+  });
+  it('other purchases (coins, rescue pack) keep ads, after the short grace period', () => {
+    const p = ready();
+    p.onPurchase(T0, false);
+    expect(p.canShowInterstitial(20, T0 + 30_000)).toBe(false);
+    expect(p.canShowInterstitial(20, T0 + 60 * min)).toBe(true);
+    expect(p.showBanner('home')).toBe(true);
   });
 });
 

@@ -9,6 +9,8 @@ export interface SaveData {
   /** highest unlocked level index (0-based) */
   unlocked: number;
   stars: Record<number, number>;
+  /** losses in a row per level index (cleared on a win); drives the after-two-losses help */
+  fails: Record<number, number>;
   lives: number;
   livesAt: number; // timestamp the life timer last advanced
   boosters: Record<Booster, number>;
@@ -31,6 +33,7 @@ function fresh(now: number): SaveData {
     coins: ECONOMY.startCoins,
     unlocked: 0,
     stars: {},
+    fails: {},
     lives: ECONOMY.maxLives,
     livesAt: now,
     boosters: { magnet: 1, shuffle: 1, slot: 1, paint: 1 },
@@ -63,6 +66,12 @@ export function persist(d: SaveData) {
   } catch {
     /* ignore */
   }
+}
+
+/** Extra conveyor space for a level the player keeps losing: +2 after 2 losses in a row, +4 after 4. */
+export function helpSpace(d: SaveData, index: number): number {
+  const n = d.fails[index] ?? 0;
+  return n >= 4 ? 4 : n >= 2 ? 2 : 0;
 }
 
 /** Regenerate lives over time. Returns ms until the next life (0 if full). */

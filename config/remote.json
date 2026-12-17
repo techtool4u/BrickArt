@@ -1,0 +1,5 @@
+{
+  "interstitialEveryLevels": 3,
+  "interstitialFirstLevel": 10,
+  "interstitialCooldownSec": 90
+}
