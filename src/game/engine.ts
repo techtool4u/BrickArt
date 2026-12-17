@@ -211,6 +211,23 @@ export class Game {
     return 1;
   }
 
+  /** Independent copy of the current state (used to try out a rescue before offering it). */
+  clone(): Game {
+    const g = new Game(this.level);
+    g.boxes = this.boxes.map((b) => ({ def: b.def, state: b.state, content: [...b.content], filled: b.filled.slice(), count: b.count }));
+    g.belt = this.belt.map((b) => ({ ...b }));
+    g.capacity = this.capacity;
+    g.picture = this.picture.slice();
+    g.filledCount = this.filledCount;
+    g.status = this.status;
+    g.combo = this.combo;
+    g.maxCombo = this.maxCombo;
+    g.waits = this.waits;
+    g.coins = this.coins;
+    g.nextBead = this.nextBead;
+    return g;
+  }
+
   // ---------------- continues & boosters ----------------
 
   revive() {

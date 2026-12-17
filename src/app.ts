@@ -3,7 +3,7 @@ import { dayKey } from './ads/policy';
 import type { RewardedPlacement } from './ads/types';
 import { AD_RULES, AD_TEST_MODE, ECONOMY, GAME_TITLE, PRIVACY_URL } from './config';
 import { Game } from './game/engine';
-import { carefulMove } from './game/solver';
+import { carefulMove, usefulRescues } from './game/solver';
 import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
 import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
@@ -409,19 +409,28 @@ export class App {
     const p = Math.round(game.progress() * 100);
     const left = game.total - game.filledCount;
     const ring = h('div', { class: 'ring', style: `--p:${p}` }, h('div', { class: 'ring-in' }, h('b', {}, p + '%'), h('small', {}, `${left < 60 ? 'only ' : ''}${left} beads left`)));
+    // only offer more space (ad, coins or a purchase) when it can still lead to a win
+    const useful = usefulRescues(game, [5, 10, 15]);
+    const helps = { 5: useful.has(5), 10: useful.has(10), 15: useful.has(15) };
+    const anyHelp = useful.size > 0;
+    const message = !anyHelp
+      ? 'There is no way to finish from here, even with more conveyor space. Try the level again!'
+      : p >= 60
+        ? 'You were so close…'
+        : 'Tip: tap boxes whose beads have an open box waiting for them.';
     modal({
       cls: 'fail',
-      title: 'Conveyor jammed!',
+      title: anyHelp ? 'Conveyor jammed!' : 'No more moves',
       dismissable: false,
-      body: h('div', {}, h('div', { class: 'modal-body' }, p >= 60 ? 'You were so close…' : 'Tip: tap boxes whose beads have an open box waiting for them.'), ring),
+      body: h('div', {}, h('div', { class: 'modal-body' }, message), ring),
       buttons: [
-        {
+        helps[5] && {
           label: h('span', {}, '▶ Free +5 conveyor space ', h('span', { class: 'adbadge' }, 'AD')),
           class: 'green',
           disabled: continuesUsed() >= ECONOMY_CONTINUES,
           onClick: () => this.rewardThen('continue_slot', () => { useContinue(); moreSpace(5); rerender(); }, again),
         },
-        {
+        helps[10] && {
           label: `+10 conveyor space · 🪙 ${fmt(ECONOMY.continueCoinCost)}`,
           class: 'purple',
           onClick: () => {
@@ -435,7 +444,7 @@ export class App {
             rerender();
           },
         },
-        {
+        helps[15] && {
           label: h('span', {}, '💎 Rescue Pack · +15 space, 1,000 🪙 · ', h('b', {}, product('rescue_pack').price)),
           class: 'gold',
           onClick: async () => {
@@ -446,7 +455,7 @@ export class App {
           },
         },
         { label: 'Give up (−1 ❤️)', class: 'ghost', onClick: giveUp },
-      ],
+      ].filter((b) => !!b),
     });
   }
 

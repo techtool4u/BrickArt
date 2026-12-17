@@ -66,6 +66,88 @@ export function playMindlessly(level: LevelDef, tapEvery = 2, maxSteps = 200_000
   return g;
 }
 
+/** Let the conveyor deliver until nothing on it fits anywhere (or the game ends). */
+function settle(g: Game, maxSteps = 100_000) {
+  for (let t = 0; t < maxSteps && g.status === 'playing' && g.belt.some((b) => g.canDeliver(b.color)); t++) g.step();
+}
+
+/** Careful player taking over a game that is already in progress. */
+function finishCarefully(g: Game, tapEvery: number, maxSteps = 200_000): Game {
+  for (let t = 0; t < maxSteps && g.status === 'playing'; t++) {
+    if (t % tapEvery === 0) {
+      const b = carefulMove(g);
+      if (b >= 0) g.tap(b);
+    }
+    g.step();
+  }
+  return g;
+}
+
+const stateKey = (g: Game) =>
+  g.boxes.map((b) => b.state[0] + b.count + ':' + b.content.join(',')).join('|') + '#' + g.belt.map((b) => b.color).join(',') + '#' + g.picture.join('');
+
+/**
+ * Can this game still be won from here? Searches every order of taps, tapping only once the
+ * conveyor has delivered everything it can (waiting never costs space, so this loses nothing).
+ * 'none' is a proof that no tap order wins; 'unknown' means the search ran out of budget.
+ */
+export function searchWin(start: Game, budget = 1500, deadline = Infinity): 'win' | 'none' | 'unknown' {
+  const seen = new Set<string>();
+  let nodes = 0;
+  let cut = false;
+  const dfs = (g: Game): boolean => {
+    settle(g);
+    if (g.status === 'won') return true;
+    if (g.status !== 'playing') return false;
+    const k = stateKey(g);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    if (++nodes > budget || performance.now() > deadline) {
+      cut = true;
+      return false;
+    }
+    const pref = carefulMove(g);
+    const moves = g.boxes.map((_, i) => i).filter((i) => g.tappable(g.boxes[i]) && g.fits(g.boxes[i]));
+    moves.sort((a, b) => Number(b === pref) - Number(a === pref));
+    for (const i of moves) {
+      const next = g.clone();
+      next.tap(i);
+      if (dfs(next)) return true;
+      if (cut) return false;
+    }
+    return false;
+  };
+  if (dfs(start.clone())) return 'win';
+  return cut ? 'unknown' : 'none';
+}
+
+/**
+ * Would `extra` more conveyor space let the player still finish this jammed level?
+ * Used to offer a rescue (ad, coins or purchase) only when it can actually help.
+ * When the search cannot decide within `maxMs`, the rescue is offered.
+ */
+export function rescueWorks(g: Game, extra: number, maxMs = 400): boolean {
+  const deadline = performance.now() + maxMs;
+  const c = g.clone();
+  if (!c.addCapacity(extra) || c.isStuck()) return false;
+  for (const every of [1, 2, 3]) if (finishCarefully(c.clone(), every).status === 'won') return true;
+  return searchWin(c, 1500, deadline) !== 'none';
+}
+
+/**
+ * Which of these extra-space amounts would still let the player win? More space never hurts
+ * (every tap order that wins with less room also wins with more), so the largest is checked
+ * first and the smaller ones only while the larger still helps.
+ */
+export function usefulRescues(g: Game, sizes: number[]): Set<number> {
+  const ok = new Set<number>();
+  for (const n of [...sizes].sort((x, y) => y - x)) {
+    if (!rescueWorks(g, n)) break;
+    ok.add(n);
+  }
+  return ok;
+}
+
 /** Index of the box the careful player would tap now, or -1 to wait. */
 export function carefulMove(g: Game): number {
   const options = g.boxes.map((b, i) => ({ b, i })).filter(({ b }) => g.tappable(b) && g.fits(b));
