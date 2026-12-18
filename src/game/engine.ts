@@ -87,8 +87,16 @@ export class Game {
     return n;
   }
 
+  /** Same as need(color) > 0, but stops at the first open slot (hot path for the solver). */
   canDeliver(color: number): boolean {
-    return this.need(color) > 0;
+    for (const b of this.boxes) {
+      if (b.state !== 'open') continue;
+      const f = b.def.frame;
+      for (let i = 0; i < f.length; i++) if (f[i] === color && !b.filled[i]) return true;
+    }
+    const cells = this.level.picture?.cells;
+    if (cells) for (let i = 0; i < cells.length; i++) if (cells[i] === color && this.cellOpen(i)) return true;
+    return false;
   }
 
   onBelt(color: number): number {

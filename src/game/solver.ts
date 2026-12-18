@@ -1,4 +1,4 @@
-import { Game } from './engine';
+import { Game, overlaps } from './engine';
 import { rng } from './rng';
 import type { LevelDef } from './types';
 
@@ -68,7 +68,7 @@ export function playMindlessly(level: LevelDef, tapEvery = 2, maxSteps = 200_000
 
 /** Let the conveyor deliver until nothing on it fits anywhere (or the game ends). */
 function settle(g: Game, maxSteps = 100_000) {
-  for (let t = 0; t < maxSteps && g.status === 'playing' && g.belt.some((b) => g.canDeliver(b.color)); t++) g.step();
+  for (let t = 0; t < maxSteps && g.status === 'playing'; t++) if (!g.step().some((e) => e.type === 'deliver')) break;
 }
 
 /** Careful player taking over a game that is already in progress. */
@@ -81,6 +81,48 @@ function finishCarefully(g: Game, tapEvery: number, maxSteps = 200_000): Game {
     g.step();
   }
   return g;
+}
+
+/**
+ * Quick necessary test for winning: with unlimited conveyor space and any tap order, can every
+ * box still be opened and filled? A box can be filled once enough beads of each colour it still
+ * needs are on the conveyor or inside boxes that can be opened (counts are not used up, so this
+ * only ever over-estimates). When it says no, no amount of extra space or tap order can win;
+ * this catches the typical deadlock of an open box waiting for beads locked underneath it.
+ */
+export function couldFinish(g: Game): boolean {
+  const n = g.boxes.length;
+  const done = g.boxes.map((b) => b.state === 'done');
+  const opened = g.boxes.map((b) => b.state !== 'full');
+  const supply = new Map<number, number>();
+  const add = (c: number) => supply.set(c, (supply.get(c) ?? 0) + 1);
+  for (const b of g.belt) add(b.color);
+  const coveredNow = (i: number) => {
+    const d = g.boxes[i].def;
+    for (let j = 0; j < n; j++) if (j !== i && !done[j] && g.boxes[j].def.z > d.z && overlaps(g.boxes[j].def, d)) return true;
+    return false;
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < n; i++) {
+      const b = g.boxes[i];
+      if (!opened[i] && !coveredNow(i)) {
+        opened[i] = true;
+        for (const c of b.content) if (c >= 0) add(c);
+        if (b.def.frame.length === 0) done[i] = true;
+        changed = true;
+      }
+      if (opened[i] && !done[i]) {
+        const want = new Map<number, number>();
+        b.def.frame.forEach((c, k) => !b.filled[k] && want.set(c, (want.get(c) ?? 0) + 1));
+        if ([...want].every(([c, k]) => (supply.get(c) ?? 0) >= k)) {
+          done[i] = true;
+          changed = true;
+        }
+      }
+    }
+  }
+  return done.every(Boolean);
 }
 
 const stateKey = (g: Game) =>
@@ -102,6 +144,7 @@ export function searchWin(start: Game, budget = 1500, deadline = Infinity): 'win
     const k = stateKey(g);
     if (seen.has(k)) return false;
     seen.add(k);
+    if (!couldFinish(g)) return false;
     if (++nodes > budget || performance.now() > deadline) {
       cut = true;
       return false;
@@ -129,7 +172,7 @@ export function searchWin(start: Game, budget = 1500, deadline = Infinity): 'win
 export function rescueWorks(g: Game, extra: number, maxMs = 400): boolean {
   const deadline = performance.now() + maxMs;
   const c = g.clone();
-  if (!c.addCapacity(extra) || c.isStuck()) return false;
+  if (!c.addCapacity(extra) || c.isStuck() || !couldFinish(c)) return false;
   for (const every of [1, 2, 3]) if (finishCarefully(c.clone(), every).status === 'won') return true;
   return searchWin(c, 1500, deadline) !== 'none';
 }

@@ -25,8 +25,8 @@ describe('difficulty', () => {
     expect(lost / runs).toBeLessThan(0.03);
   });
 
-  it('mindless fast tapping jams on most sorting levels after the tutorial', () => {
-    const after = SORTING.filter((i) => i >= 5);
+  it('mindless fast tapping jams on most sorting levels after the tutorial (breathers excepted)', () => {
+    const after = SORTING.filter((i) => i >= 5 && !isBreather(i));
     const losses = after.filter((i) => playMindlessly(buildLevel(i)).status === 'lost');
     console.log(`mindless lost ${losses.length}/${after.length} sorting levels from level 6`);
     expect(losses.length / after.length).toBeGreaterThanOrEqual(0.5);

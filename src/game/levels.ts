@@ -167,6 +167,41 @@ function layoutPile(sizes: [number, number][], areaW: number, top: number, layer
   return out;
 }
 
+/** Width/height of the board area on a typical phone screen (the board is scaled to fit it). */
+const SCREEN_ASPECT = 0.68;
+
+/**
+ * Board width (7..12 slots) whose shape best matches the phone screen. Big levels get a wider
+ * board instead of a tall, thin one that would have to shrink to fit the screen height.
+ * The bottom layer sets the height (upper layers only shift by a slot), so it is enough to
+ * pack that layer's rows the way layoutPile does.
+ */
+export function boardWidthFor(sizes: [number, number][], layers: number): number {
+  const bottom = sizes.slice(0, Math.ceil(sizes.length / layers));
+  let best = 7;
+  let bestScore = Infinity;
+  for (let w = 7; w <= 12; w++) {
+    let x = 0, y = 0, rowH = 0;
+    for (const [bw, bh] of bottom) {
+      if (x + bw > w) {
+        x = 0;
+        y += rowH + 1;
+        rowH = 0;
+      }
+      x += bw + 1;
+      rowH = Math.max(rowH, bh);
+    }
+    const h = y + rowH + 1;
+    // same margins the board view adds around the board
+    const score = Math.abs(Math.log((w + 3.2) / (h + 3.6) / SCREEN_ASPECT));
+    if (score < bestScore - 0.05) {
+      best = w;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 /** The order boxes become tappable when the pile is cleared top-down. */
 function tapOrder(boxes: Pick<BoxDef, 'id' | 'x' | 'y' | 'w' | 'h' | 'z'>[]): number[] {
   const done = new Set<number>();
@@ -210,7 +245,7 @@ function makeSorting(index: number, t: Tuning, attempt: number): LevelDef {
   const r = rng(5000 + index * 7919 + attempt * 104729);
   const twoColor = Array.from({ length: t.boxes }, () => r() < t.twoColor);
   const sizes = twoColor.map((two): [number, number] => (two ? [2, 3] : r() < t.big ? [3, 3] : r() < 0.25 ? [2, 3] : [3, 2]));
-  const boardW = 7;
+  const boardW = boardWidthFor(sizes, t.layers);
   const placed = layoutPile(sizes, boardW, 0, t.layers, r);
   const colors = Array.from({ length: t.colors }, (_, i) => i);
 

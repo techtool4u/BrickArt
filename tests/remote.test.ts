@@ -24,11 +24,9 @@ describe('remote ad settings', () => {
     expect(shown).toBe(7);
   });
 
-  it('the file in the repo is valid and matches the built-in defaults', () => {
+  it('the file in the repo only holds valid values (it is edited on GitHub, so it may differ from the defaults)', () => {
     const file = JSON.parse(readFileSync('config/remote.json', 'utf8'));
     expect(sanitize(file)).toEqual(file);
-    expect(file.interstitialEveryLevels).toBe(AD_RULES.interstitial.minLevelsBetween);
-    expect(file.interstitialFirstLevel).toBe(AD_RULES.interstitial.minLevel);
   });
 
   it('applies valid values and ignores bad ones', () => {
