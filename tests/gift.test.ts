@@ -6,7 +6,7 @@ import { touchStreak, type SaveData } from '../src/meta/save';
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 1, 12);
 const save = () =>
-  ({ coins: 0, streak: { count: 0, lastDay: '' }, boosters: { magnet: 0, shuffle: 0, slot: 0, paint: 0 } }) as unknown as SaveData;
+  ({ coins: 0, stats: {}, streak: { count: 0, lastDay: '' }, boosters: { magnet: 0, shuffle: 0, slot: 0, paint: 0 } }) as unknown as SaveData;
 
 describe('daily login gift', () => {
   it('walks a 7-day calendar, then starts again', () => {

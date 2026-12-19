@@ -11,6 +11,7 @@ import { adSafety, ageGroup, loadBirthYear, saveBirthYear } from './meta/age';
 import { askForReview, shouldAskForReview } from './meta/review';
 import { claimGift, giftDay, giftFor, giftWaiting } from './meta/gift';
 import { SPIN_PRIZES, spin, spinAngle, spinsLeft } from './meta/spin';
+import { achievementStates, collectAchievement, readyToCollect, type AchievementState } from './meta/achievements';
 import { loadRemoteConfig } from './meta/remote';
 import { helpSpace, loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
@@ -46,6 +47,44 @@ export class App {
     touchStreak(this.save);
     persist(this.save);
     if (giftWaiting(this.save)) setTimeout(() => this.dailyGift(), 300);
+  }
+
+  /** Achievements: goals across the whole game, each paying coins once when collected. */
+  private achievements() {
+    const list = h('div', { class: 'ach-list' });
+    const render = () => {
+      const order = (x: AchievementState) => (x.done && !x.claimed ? 0 : x.claimed ? 2 : 1);
+      const states = achievementStates(this.save).sort((a, b) => order(a) - order(b) || b.progress / b.a.goal - a.progress / a.a.goal);
+      list.replaceChildren(...states.map((x) =>
+        h('div', { class: 'ach-row' + (x.claimed ? ' claimed' : x.done ? ' ready' : '') },
+          h('span', { class: 'ach-ico' }, x.a.icon),
+          h('div', { class: 'ach-text' },
+            h('b', {}, x.a.title),
+            h('small', {}, x.a.desc),
+            x.claimed ? null : h('div', { class: 'ach-bar' }, h('i', { style: `width:${Math.round((x.progress / x.a.goal) * 100)}%` }), h('span', {}, `${fmt(x.progress)} / ${fmt(x.a.goal)}`)),
+          ),
+          x.claimed ? h('span', { class: 'ach-done' }, '✓')
+            : h('button', { class: 'btn sm ' + (x.done ? 'gold' : 'ghost'), disabled: !x.done, onclick: () => {
+              const coins = collectAchievement(this.save, x.a.id);
+              if (!coins) return;
+              persist(this.save);
+              sfx.coin();
+              toast(`+${coins} 🪙`);
+              render();
+              this.home();
+            } }, `+${fmt(x.a.coins)} 🪙`),
+        )));
+      const done = states.filter((x) => x.claimed).length;
+      head.textContent = `${done} of ${states.length} collected`;
+    };
+    const head = h('small', { class: 'ach-head' });
+    render();
+    modal({
+      title: '🏆 Achievements',
+      cls: 'ach-card',
+      body: h('div', { class: 'modal-body' }, head, list),
+      buttons: [{ label: 'Close', class: 'link', onClick: () => this.home() }],
+    });
   }
 
   /** Lucky spin wheel: one free spin a day, then up to three more by watching a video. */
@@ -299,6 +338,7 @@ export class App {
       rail('right',
         !starterOwned ? railBtn('🎁', product('starter_pack').price, () => this.buy(product('starter_pack')), 'SALE', 'gold') : null,
         !s.ads.noAds ? railBtn('🚫', 'No Ads', () => this.buy(product('no_ads')), undefined, 'blue') : null,
+        railBtn('🏆', 'Awards', () => this.achievements(), readyToCollect(s).length ? String(readyToCollect(s).length) : undefined, 'purple'),
         railBtn('🛒', 'Shop', () => this.shop(), undefined, 'pink'),
       ),
       h('div', { class: 'play-wrap' },
@@ -430,12 +470,14 @@ export class App {
       }
       if (!ok) return toast(id === 'shuffle' ? 'Need at least two uncovered boxes to shuffle' : id === 'paint' ? 'Open a box first, then fill it' : 'Conveyor is already at max length');
       s.boosters[id]--;
+      s.stats.boostersUsed = (s.stats.boostersUsed ?? 0) + 1;
       persist(s);
       sfx.combo(3);
       renderAll();
     };
 
     const showCombo = (n: number, coins: number) => {
+      s.stats.bestCombo = Math.max(s.stats.bestCombo ?? 0, n);
       comboEl.innerHTML = `COMBO ×${n}!` + (coins ? `<small>+${coins} 🪙</small>` : '');
       comboEl.classList.remove('show');
       void comboEl.offsetWidth;
@@ -612,7 +654,11 @@ export class App {
     const art = level.artId ? PICTURE_ARTS.find((a) => a.id === level.artId) : undefined;
     const newArt = !!art && !s.gallery.includes(art.id);
     if (art && newArt) s.gallery.push(art.id);
+    const readyBefore = readyToCollect(s).length;
     s.stats.levelsWon++;
+    if (daily) s.stats.dailyPuzzles = (s.stats.dailyPuzzles ?? 0) + 1;
+    else if (buildKind(level.index) === 'boss') s.stats.bossWins = (s.stats.bossWins ?? 0) + 1;
+    const newAwards = readyToCollect(s).length > readyBefore;
     persist(s);
 
     const claim = async (mult: number) => {
@@ -622,6 +668,7 @@ export class App {
       wrap.remove();
       const adShown = await this.ads.maybeInterstitial(level.index + 1);
       this.home();
+      if (newAwards) toast('🏆 Achievement unlocked! Collect it in Awards');
       // after a 3-star win (and no ad): show the store's own rating card once the map is back
       if (shouldAskForReview(s, stars, adShown)) setTimeout(() => void askForReview(s).then(() => persist(s)), 900);
     };

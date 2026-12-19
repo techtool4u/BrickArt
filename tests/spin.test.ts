@@ -4,7 +4,7 @@ import type { SaveData } from '../src/meta/save';
 
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 11, 1, 12);
-const save = () => ({ coins: 0, boosters: { magnet: 0, shuffle: 0, slot: 0, paint: 0 } }) as unknown as SaveData;
+const save = () => ({ coins: 0, stats: {}, boosters: { magnet: 0, shuffle: 0, slot: 0, paint: 0 } }) as unknown as SaveData;
 
 describe('lucky spin', () => {
   it('lands on every segment in proportion to its weight', () => {

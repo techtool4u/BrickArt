@@ -50,6 +50,7 @@ export function spin(save: SaveData, kind: 'free' | 'ads', r: number, now = Date
   const today = dayKey(now);
   if (save.spin?.day !== today) save.spin = { day: today, free: 0, ads: 0 };
   save.spin![kind]++;
+  save.stats.spins = (save.stats.spins ?? 0) + 1;
   const i = pickPrize(r);
   const p = SPIN_PRIZES[i];
   save.coins += p.coins;

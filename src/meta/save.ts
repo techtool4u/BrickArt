@@ -26,7 +26,13 @@ export interface SaveData {
   dailyDone: string; // dayKey of the last finished daily puzzle
   ads: AdPolicyState;
   settings: { sound: boolean; haptics: boolean; speed: 1 | 2 | 3 };
-  stats: { levelsWon: number; levelsLost: number; rewardedViews: number; interstitials: number; purchases: number };
+  stats: {
+    levelsWon: number; levelsLost: number; rewardedViews: number; interstitials: number; purchases: number;
+    /** counters for achievements (meta/achievements.ts); missing in older saves */
+    bossWins?: number; bestCombo?: number; boostersUsed?: number; dailyPuzzles?: number; spins?: number; bestStreak?: number;
+  };
+  /** ids of achievements already collected */
+  achievements?: string[];
 }
 
 const KEY = 'mosaic_rush_save_v1';
@@ -56,7 +62,10 @@ export function loadSave(now = Date.now()): SaveData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as SaveData;
-      if (d.version === 1) return { ...fresh(now), ...d, ads: { ...defaultAdState(now), ...d.ads } };
+      if (d.version === 1) {
+        const f = fresh(now);
+        return { ...f, ...d, ads: { ...defaultAdState(now), ...d.ads }, stats: { ...f.stats, ...d.stats } };
+      }
     }
   } catch {
     /* storage unavailable: play without persistence */
@@ -99,6 +108,7 @@ export function touchStreak(d: SaveData, now = Date.now()): boolean {
   if (d.streak.lastDay === today) return false;
   const yesterday = dayKey(now - 86_400_000);
   d.streak.count = d.streak.lastDay === yesterday ? d.streak.count + 1 : 1;
+  d.stats.bestStreak = Math.max(d.stats.bestStreak ?? 0, d.streak.count);
   d.streak.lastDay = today;
   return true;
 }
