@@ -73,6 +73,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # keep Gradle's downloads between runs (Maven Central rate-limits shared CI machines)
+          cache: gradle
       - name: Check ad & payment ids
         run: node scripts/check-config.mjs
       - run: npm ci
@@ -134,6 +136,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # keep Gradle's downloads between runs (Maven Central rate-limits shared CI machines)
+          cache: gradle
       - name: Build signed AAB + APK
         if: steps.key.outputs.ready == 'true'
         run: |
