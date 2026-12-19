@@ -12,7 +12,7 @@
     "android": "npm run cap:sync && cap open android",
     "ios": "npm run cap:sync && cap open ios",
     "e2e": "node scripts/e2e-smoke.cjs",
-    "icons": "python3 scripts/make-icons.py && node scripts/render-icons.cjs && npx @capacitor/assets generate --android --ios --iconBackgroundColor \"#6a3cf2\" --splashBackgroundColor \"#6a3cf2\" --iconBackgroundColorDark \"#6a3cf2\" --splashBackgroundColorDark \"#3d1fb0\""
+    "icons": "python3 scripts/make-icons.py && node scripts/render-icons.cjs && npx @capacitor/assets generate --android --ios --iconBackgroundColor \"#2b2350\" --splashBackgroundColor \"#2b2350\" --iconBackgroundColorDark \"#2b2350\" --splashBackgroundColorDark \"#181233\""
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.5.1",
