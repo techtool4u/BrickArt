@@ -112,4 +112,7 @@ export const ECONOMY = {
   freeCoinsAmount: 50,
   continueCoinCost: 900,
   boosterCoinCost: { magnet: 300, shuffle: 200, slot: 400, paint: 500 },
+  /** daily login gift, days 1-7 of the streak (then it starts again); day 7 adds a booster */
+  dailyGiftCoins: [50, 75, 100, 150, 200, 250, 400],
+  dailyGiftDay7Booster: 'paint' as const,
 };

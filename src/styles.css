@@ -166,6 +166,16 @@ body[data-screen='home'] .home { padding-bottom: calc(max(var(--safe-bottom), va
 .age-select { width: 100%; padding: 12px; margin: 14px 0; border-radius: 14px; border: 2px solid var(--purple2);
   font: inherit; font-size: 18px; font-weight: 600; background: #fff; color: var(--ink); text-align: center; }
 .modal-card .btn { font-size: 16px; }
+.gift-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.gift-day { background: #f1eeff; border-radius: 14px; padding: 8px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--ink); border: 2px solid transparent; }
+.gift-day small { font-size: 11px; color: var(--ink2); font-weight: 600; }
+.gift-day b { font-size: 15px; }
+.gift-day .gift-ico { font-size: 22px; line-height: 1.2; }
+.gift-day.done { opacity: 0.5; }
+.gift-day.today { background: #fff4cc; border-color: var(--gold); box-shadow: 0 4px 0 #f5a70b; animation: pop 0.4s; }
+.gift-day.big { grid-column: span 2; background: linear-gradient(160deg, #efe6ff, #ffe7f3); }
+.gift-day.big.today { background: #fff4cc; }
+.gift-card .btn.link { background: none; box-shadow: none; color: var(--ink2); font-size: 15px; padding: 4px; }
 .ring { margin: 8px auto; width: 140px; height: 140px; border-radius: 50%; background: conic-gradient(#2fd27a calc(var(--p) * 1%), #eee 0); display: grid; place-items: center; }
 .ring-in { width: 114px; height: 114px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .ring-in b { font-size: 36px; color: #16a35a; line-height: 1; }

@@ -9,6 +9,7 @@ import type { GameEvent, LevelDef } from './game/types';
 import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
 import { adSafety, ageGroup, loadBirthYear, saveBirthYear } from './meta/age';
 import { askForReview, shouldAskForReview } from './meta/review';
+import { claimGift, giftDay, giftFor, giftWaiting } from './meta/gift';
 import { loadRemoteConfig } from './meta/remote';
 import { helpSpace, loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
@@ -41,18 +42,46 @@ export class App {
     await this.ads.init(adSafety(ageGroup(birthYear)));
     await this.initStore();
     this.home();
-    if (touchStreak(this.save)) {
-      const reward = Math.min(this.save.streak.count, 7) * 20;
-      this.save.coins += reward;
+    touchStreak(this.save);
+    persist(this.save);
+    if (giftWaiting(this.save)) setTimeout(() => this.dailyGift(), 300);
+  }
+
+  /** Daily login gift: a 7-day calendar that grows each day, with a video to double today's coins. */
+  private dailyGift() {
+    const today = giftDay(this.save.streak.count);
+    const cells = [1, 2, 3, 4, 5, 6, 7].map((d) => {
+      const g = giftFor(d);
+      const state = d < today ? 'done' : d === today ? 'today' : '';
+      return h('div', { class: `gift-day ${state} ${d === 7 ? 'big' : ''}` },
+        h('small', {}, `Day ${d}`),
+        h('span', { class: 'gift-ico' }, d < today ? '✅' : d === 7 ? '🎁' : '🪙'),
+        h('b', {}, `${g.coins}`),
+        g.booster ? h('small', {}, `+ ${BOOSTERS.find((b) => b.id === g.booster)!.icon} ${BOOSTERS.find((b) => b.id === g.booster)!.name}`) : null,
+      );
+    });
+    const gift = giftFor(today);
+    const collect = (mult: 1 | 2) => {
+      const got = claimGift(this.save, mult);
+      if (!got) return;
       persist(this.save);
-      setTimeout(() => {
-        modal({
-          title: `🔥 Day ${this.save.streak.count} streak!`,
-          body: h('div', { class: 'modal-body' }, `Daily login reward: +${reward} 🪙`, h('br'), h('small', {}, 'Come back tomorrow for more — rewards grow up to day 7.')),
-          buttons: [{ label: 'Collect', class: 'gold', onClick: () => (sfx.coin(), this.home()) }],
-        });
-      }, 300);
-    }
+      sfx.coin();
+      toast(`+${got.coins} 🪙${got.booster ? ' and a booster!' : ''}`);
+      this.home();
+    };
+    modal({
+      title: '🎁 Daily gift',
+      cls: 'gift-card',
+      dismissable: false,
+      body: h('div', { class: 'modal-body' },
+        h('div', { class: 'gift-grid' }, ...cells),
+        h('small', {}, today < 7 ? 'Come back every day: gifts grow until day 7.' : 'Day 7! The calendar starts again tomorrow.'),
+      ),
+      buttons: [
+        { label: h('span', {}, `▶ Collect ${gift.coins * 2} 🪙 `, h('span', { class: 'adbadge' }, 'AD')), class: 'gold', onClick: () => this.rewardThen('daily_x2', () => collect(2), () => collect(1)) },
+        { label: `Collect ${gift.coins}`, class: 'link', onClick: () => collect(1) },
+      ],
+    });
   }
 
   /**

@@ -19,6 +19,8 @@ export interface SaveData {
   /** store review asks so far and when the last one was (see meta/review.ts) */
   review?: { asks: number; lastAt: number };
   streak: { count: number; lastDay: string };
+  /** dayKey of the last daily login gift collected (see meta/gift.ts) */
+  giftClaimed?: string;
   dailyDone: string; // dayKey of the last finished daily puzzle
   ads: AdPolicyState;
   settings: { sound: boolean; haptics: boolean; speed: 1 | 2 | 3 };
