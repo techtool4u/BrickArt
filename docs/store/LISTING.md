@@ -57,8 +57,8 @@ Mosaic Rush is free to play. It contains ads and offers optional in-app purchase
 
 ## Contact details
 - **Email:** *(your support email, required)*
-- **Website:** `https://techtool4u.github.io/BrickArt/`
-- **Privacy policy:** `https://techtool4u.github.io/BrickArt/privacy.html`
+- **Website:** `https://techtool4u.github.io` (AdMob reads `app-ads.txt` from here)
+- **Privacy policy:** `https://techtool4u.github.io/privacy.html`
 
 ## Graphics (all in `docs/store/`)
 | Asset | File | Play requirement |
@@ -82,7 +82,7 @@ Have fun, and tell us what you think!
 ## App content answers (Play Console → Policy → App content)
 | Question | Answer |
 |---|---|
-| Privacy policy | `https://techtool4u.github.io/BrickArt/privacy.html` |
+| Privacy policy | `https://techtool4u.github.io/privacy.html` |
 | Ads | **Yes**, the app contains ads |
 | App access | All functionality is available without special access |
 | Content rating | Questionnaire → Game, no violence, no user interaction or sharing between players, no gambling → expect **Everyone / PEGI 3** |

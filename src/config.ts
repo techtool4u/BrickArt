@@ -8,8 +8,8 @@ export const AD_TEST_MODE = params.get('adtest') === '1';
 
 export const GAME_TITLE = 'Mosaic Rush';
 
-/** Public privacy policy (hosted with the web version on GitHub Pages). */
-export const PRIVACY_URL = 'https://techtool4u.github.io/BrickArt/privacy.html';
+/** Public privacy policy, on the game's website (repo techtool4u/techtool4u.github.io). */
+export const PRIVACY_URL = 'https://techtool4u.github.io/privacy.html';
 
 const env0 = (import.meta.env ?? {}) as Record<string, string | undefined>;
 /** Where the app reads its remote settings (set VITE_REMOTE_CONFIG_URL to '' to turn it off). */
