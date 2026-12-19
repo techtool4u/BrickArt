@@ -31,7 +31,7 @@ Sounds easy? The conveyor only has so much room. Send the wrong colors at the wr
 • Clear every box to win the level
 
 🖼️ BUILD PIXEL-ART PICTURES
-Every few levels you play a picture level: beads stack up from the bottom and a hidden pixel-art picture appears row by row. Finish it and it's yours to keep in your personal gallery, with 49 hand-drawn pictures to collect: cute animals, tasty treats, ocean friends, night skies and more.
+Every few levels you play a picture level: beads stack up from the bottom and a hidden pixel-art picture appears row by row. Finish it and it's yours to keep in your personal gallery, with 45 hand-drawn pictures to collect: cute animals, tasty treats, ocean friends, night skies and more.
 
 ✨ FEATURES
 • Easy to learn, with gentle first levels that teach you as you play
@@ -73,7 +73,7 @@ Suggested screenshot order: 1 conveyor, 2 stacked boxes, 3 picture level, 4 mast
 ```
 Welcome to Mosaic Rush! 🎉
 • Tap boxes and sort beads on the conveyor
-• Picture levels with 49 pixel-art pictures to collect
+• Picture levels with 45 pixel-art pictures to collect
 • Daily picture puzzle with double rewards
 • Boosters, combos and 3× speed
 Have fun, and tell us what you think!
