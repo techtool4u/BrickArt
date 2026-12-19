@@ -7,6 +7,7 @@ import { carefulMove, usefulRescues } from './game/solver';
 import { artGrid, buildLevel, PICTURE_ARTS, pictureLevelIndex, tuningFor, worldFor } from './game/levels';
 import type { GameEvent, LevelDef } from './game/types';
 import { createStore, PRODUCTS, product, SimulatedStore, type Product, type StoreProvider } from './iap/store';
+import { adSafety, ageGroup, loadBirthYear, saveBirthYear } from './meta/age';
 import { askForReview, shouldAskForReview } from './meta/review';
 import { loadRemoteConfig } from './meta/remote';
 import { helpSpace, loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
@@ -36,7 +37,8 @@ export class App {
     fxSettings.sound = this.save.settings.sound;
     fxSettings.haptics = this.save.settings.haptics;
     void loadRemoteConfig();
-    await this.ads.init();
+    const birthYear = loadBirthYear() ?? (await this.askBirthYear());
+    await this.ads.init(adSafety(ageGroup(birthYear)));
     await this.initStore();
     this.home();
     if (touchStreak(this.save)) {
@@ -51,6 +53,38 @@ export class App {
         });
       }, 300);
     }
+  }
+
+  /**
+   * Neutral age screen, asked once (Google Play Families policy): a plain list of years with no
+   * hint of a "right" answer. It only decides which ads are allowed.
+   */
+  private askBirthYear(): Promise<number> {
+    return new Promise((resolve) => {
+      const now = new Date().getFullYear();
+      const select = h('select', { class: 'age-select' },
+        h('option', { value: '', disabled: '', selected: '' }, 'Year of birth'),
+        ...Array.from({ length: 100 }, (_, i) => h('option', { value: String(now - i) }, String(now - i))),
+      ) as HTMLSelectElement;
+      const done = h('button', { class: 'btn green', disabled: true }, 'Continue') as HTMLButtonElement;
+      select.addEventListener('change', () => (done.disabled = !select.value));
+      const wrap = h('div', { class: 'modal' },
+        h('div', { class: 'modal-card' },
+          h('div', { class: 'modal-title' }, 'Welcome!'),
+          h('div', { class: 'modal-body' }, 'What year were you born?'),
+          select,
+          done,
+        ),
+      );
+      done.addEventListener('click', () => {
+        const year = Number(select.value);
+        if (!year) return;
+        saveBirthYear(year);
+        wrap.remove();
+        resolve(year);
+      });
+      document.body.append(wrap);
+    });
   }
 
   /** Real store on Android/iOS (RevenueCat), simulated on the web; shows store prices. */

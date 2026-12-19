@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import type { AdSafety } from '../meta/age';
 import { persist, type SaveData } from '../meta/save';
 import { AdPolicy } from './policy';
 import type { AdProvider, RewardedPlacement } from './types';
@@ -16,7 +17,8 @@ export class AdManager {
     this.policy = new AdPolicy(save.ads);
   }
 
-  async init() {
+  /** safety: what the age screen allows (child-safe ads for younger players). */
+  async init(safety: AdSafety) {
     if (Capacitor.isNativePlatform()) {
       const { AdMobProvider } = await import('./native');
       this.provider = new AdMobProvider();
@@ -24,7 +26,7 @@ export class AdManager {
       this.provider = new WebAdProvider();
     }
     try {
-      await this.provider.init();
+      await this.provider.init(safety);
     } catch (e) {
       console.warn('[ads] init failed, falling back to simulated ads', e);
       this.provider = new WebAdProvider();

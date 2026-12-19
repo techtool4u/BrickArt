@@ -4,10 +4,12 @@ import {
   BannerAdPluginEvents,
   BannerAdPosition,
   BannerAdSize,
+  type MaxAdContentRating,
   RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import { Capacitor } from '@capacitor/core';
 import { ADMOB } from '../config';
+import type { AdSafety } from '../meta/age';
 import type { AdProvider, InterstitialPlacement, RewardedPlacement } from './types';
 
 /** Height of the bottom system bar (Android navigation bar / iPhone home indicator) in CSS px. */
@@ -34,6 +36,7 @@ export class AdMobProvider implements AdProvider {
   private inset = 0;
   private listening = false;
   privacyOptionsRequired = false;
+  private underAge = true;
 
   /** Keep the reserved space equal to the banner's real (adaptive) height. */
   private async listen() {
@@ -45,16 +48,23 @@ export class AdMobProvider implements AdProvider {
     await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, () => setBannerSpace(0));
   }
 
-  async init() {
+  async init(safety: AdSafety) {
+    this.underAge = safety.underAgeOfConsent;
     // iOS App Tracking Transparency prompt (required before personalized ads on iOS 14.5+)
     if (Capacitor.getPlatform() === 'ios') {
       const t = await AdMob.trackingAuthorizationStatus();
       if (t.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
     }
-    await AdMob.initialize({ initializeForTesting: ADMOB.isTesting });
+    // Families policy: child-safe settings for players the age screen marks as younger
+    await AdMob.initialize({
+      initializeForTesting: ADMOB.isTesting,
+      tagForChildDirectedTreatment: safety.childDirected,
+      tagForUnderAgeOfConsent: safety.underAgeOfConsent,
+      maxAdContentRating: safety.maxRating as MaxAdContentRating,
+    });
     // GDPR / US-state consent through Google's UMP SDK
     try {
-      const info = await AdMob.requestConsentInfo();
+      const info = await AdMob.requestConsentInfo({ tagForUnderAgeOfConsent: safety.underAgeOfConsent });
       if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) {
         await AdMob.showConsentForm();
       }
@@ -66,7 +76,7 @@ export class AdMobProvider implements AdProvider {
 
   /** Ask UMP whether this player needs a "Privacy choices" entry point in Settings. */
   private async refreshPrivacyOptions() {
-    const info = await AdMob.requestConsentInfo();
+    const info = await AdMob.requestConsentInfo({ tagForUnderAgeOfConsent: this.underAge });
     this.privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
   }
 

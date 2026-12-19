@@ -163,6 +163,8 @@ body[data-screen='home'] .home { padding-bottom: calc(max(var(--safe-bottom), va
 .modal-card.fail .modal-title { color: #ff3d8b; font-size: 30px; }
 .modal-body { color: var(--ink2); font-weight: 500; }
 .modal-body.pre { white-space: pre-line; }
+.age-select { width: 100%; padding: 12px; margin: 14px 0; border-radius: 14px; border: 2px solid var(--purple2);
+  font: inherit; font-size: 18px; font-weight: 600; background: #fff; color: var(--ink); text-align: center; }
 .modal-card .btn { font-size: 16px; }
 .ring { margin: 8px auto; width: 140px; height: 140px; border-radius: 50%; background: conic-gradient(#2fd27a calc(var(--p) * 1%), #eee 0); display: grid; place-items: center; }
 .ring-in { width: 114px; height: 114px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
