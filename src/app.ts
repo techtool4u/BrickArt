@@ -522,10 +522,10 @@ export class App {
       persist(s);
       sfx.coin();
       wrap.remove();
-      await this.ads.maybeInterstitial(level.index + 1);
+      const adShown = await this.ads.maybeInterstitial(level.index + 1);
       this.home();
-      // every 3 levels won: show the store's own rating card once the map is back on screen
-      if (shouldAskForReview(s)) setTimeout(() => void askForReview(s).then(() => persist(s)), 900);
+      // after a 3-star win (and no ad): show the store's own rating card once the map is back
+      if (shouldAskForReview(s, stars, adShown)) setTimeout(() => void askForReview(s).then(() => persist(s)), 900);
     };
     const confetti = h('div', { class: 'confetti' });
     for (let i = 0; i < 60; i++) confetti.append(h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s;background:${['#ffc83d', '#ff5fa2', '#2fd27a', '#5aa9ff', '#fff'][i % 5]}` }));

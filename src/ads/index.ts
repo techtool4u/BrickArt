@@ -63,22 +63,25 @@ export class AdManager {
     }
   }
 
-  /** Call after each completed level, before starting the next one. */
-  async maybeInterstitial(levelNumber: number): Promise<void> {
+  /** Call after each completed level, before starting the next one. True when an ad was shown. */
+  async maybeInterstitial(levelNumber: number): Promise<boolean> {
     this.policy.onLevelCompleted();
     const now = Date.now();
+    let shown = false;
     if (!this.busy && this.policy.canShowInterstitial(levelNumber, now)) {
       this.busy = true;
       try {
         if (await this.provider.showInterstitial('level_end')) {
           this.policy.onInterstitialShown(Date.now());
           this.save.stats.interstitials++;
+          shown = true;
         }
       } finally {
         this.busy = false;
       }
     }
     persist(this.save);
+    return shown;
   }
 
   async screen(name: string) {

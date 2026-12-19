@@ -16,8 +16,8 @@ export interface SaveData {
   boosters: Record<Booster, number>;
   gallery: string[]; // completed art ids
   purchased: string[]; // product ids bought (one-time offers)
-  /** levelsWon count at which we last asked for a store review */
-  reviewAskedAt?: number;
+  /** store review asks so far and when the last one was (see meta/review.ts) */
+  review?: { asks: number; lastAt: number };
   streak: { count: number; lastDay: string };
   dailyDone: string; // dayKey of the last finished daily puzzle
   ads: AdPolicyState;
