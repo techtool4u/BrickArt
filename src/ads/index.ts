@@ -35,6 +35,15 @@ export class AdManager {
     return this.provider?.name ?? 'none';
   }
 
+  /** Show a "Privacy choices" button in Settings (required for players under GDPR). */
+  get privacyOptionsRequired(): boolean {
+    return !!this.provider?.privacyOptionsRequired && !!this.provider.showPrivacyOptions;
+  }
+
+  async showPrivacyOptions() {
+    await this.provider?.showPrivacyOptions?.();
+  }
+
   /** Rewarded: always opt-in. Returns true if the reward should be granted. */
   async rewarded(placement: RewardedPlacement): Promise<boolean> {
     if (this.busy) return false;

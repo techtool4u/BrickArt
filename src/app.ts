@@ -707,6 +707,12 @@ export class App {
           h('div', {}, AD_TEST_MODE ? 'Ad test mode ON' : 'Tip: add ?adtest=1 to the URL to test interstitials early'),
         ),
         h('a', { class: 'privacy-link', href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, 'Privacy policy'),
+        this.ads.privacyOptionsRequired
+          ? h('a', { class: 'privacy-link', href: '#', onclick: (e: Event) => {
+            e.preventDefault();
+            void this.ads.showPrivacyOptions();
+          } }, 'Privacy choices (ads)')
+          : null,
       ),
       buttons: [
         { label: 'Restore purchases', class: 'purple', onClick: () => this.restorePurchases() },

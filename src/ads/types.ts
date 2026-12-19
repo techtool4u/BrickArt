@@ -10,4 +10,8 @@ export interface AdProvider {
   showRewarded(placement: RewardedPlacement): Promise<boolean>;
   showBanner(): Promise<void>;
   hideBanner(): Promise<void>;
+  /** True when the player's region requires a way to change their ad consent later (GDPR). */
+  readonly privacyOptionsRequired?: boolean;
+  /** Reopen Google's consent form so the player can change or withdraw consent. */
+  showPrivacyOptions?(): Promise<void>;
 }

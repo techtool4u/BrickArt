@@ -33,6 +33,7 @@ export class AdMobProvider implements AdProvider {
   /** bottom system-bar height; the plugin already lifts the banner above it */
   private inset = 0;
   private listening = false;
+  privacyOptionsRequired = false;
 
   /** Keep the reserved space equal to the banner's real (adaptive) height. */
   private async listen() {
@@ -57,8 +58,24 @@ export class AdMobProvider implements AdProvider {
       if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) {
         await AdMob.showConsentForm();
       }
+      await this.refreshPrivacyOptions();
     } catch (e) {
       console.warn('[ads] consent flow failed', e);
+    }
+  }
+
+  /** Ask UMP whether this player needs a "Privacy choices" entry point in Settings. */
+  private async refreshPrivacyOptions() {
+    const info = await AdMob.requestConsentInfo();
+    this.privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
+  }
+
+  async showPrivacyOptions() {
+    try {
+      await AdMob.showPrivacyOptionsForm();
+      await this.refreshPrivacyOptions();
+    } catch (e) {
+      console.warn('[ads] privacy options form failed', e);
     }
   }
 
