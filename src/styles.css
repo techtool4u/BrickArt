@@ -175,6 +175,14 @@ body[data-screen='home'] .home { padding-bottom: calc(max(var(--safe-bottom), va
 .gift-day.today { background: #fff4cc; border-color: var(--gold); box-shadow: 0 4px 0 #f5a70b; animation: pop 0.4s; }
 .gift-day.big { grid-column: span 2; background: linear-gradient(160deg, #efe6ff, #ffe7f3); }
 .gift-day.big.today { background: #fff4cc; }
+.spin-stage { position: relative; width: 260px; height: 260px; margin: 6px auto 10px; }
+.spin-wheel { width: 100%; height: 100%; transition: transform 4s cubic-bezier(0.17, 0.84, 0.24, 1); filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.18)); }
+.spin-wheel svg { width: 100%; height: 100%; display: block; }
+.spin-pointer { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 2; width: 0; height: 0; border-left: 15px solid transparent; border-right: 15px solid transparent; border-top: 30px solid #ff3d8b; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.25)); }
+.spin-result { font-weight: 700; color: var(--ink); font-size: 17px; min-height: 24px; margin-bottom: 10px; }
+.spin-card .btn small { font-size: 12px; opacity: 0.85; }
+.spin-card .btn:disabled { opacity: 0.55; }
+.spin-card .btn.link { background: none; box-shadow: none; color: var(--ink2); font-size: 15px; padding: 4px; }
 .gift-card .btn.link { background: none; box-shadow: none; color: var(--ink2); font-size: 15px; padding: 4px; }
 .ring { margin: 8px auto; width: 140px; height: 140px; border-radius: 50%; background: conic-gradient(#2fd27a calc(var(--p) * 1%), #eee 0); display: grid; place-items: center; }
 .ring-in { width: 114px; height: 114px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }

@@ -1,6 +1,6 @@
 import type { AdSafety } from '../meta/age';
 
-export type RewardedPlacement = 'win_x3' | 'continue_slot' | 'free_coins' | 'free_life' | 'free_booster' | 'daily_x2';
+export type RewardedPlacement = 'win_x3' | 'continue_slot' | 'free_coins' | 'free_life' | 'free_booster' | 'daily_x2' | 'spin';
 export type InterstitialPlacement = 'level_end';
 
 export interface AdProvider {

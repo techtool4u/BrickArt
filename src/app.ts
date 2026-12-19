@@ -10,6 +10,7 @@ import { createStore, PRODUCTS, product, SimulatedStore, type Product, type Stor
 import { adSafety, ageGroup, loadBirthYear, saveBirthYear } from './meta/age';
 import { askForReview, shouldAskForReview } from './meta/review';
 import { claimGift, giftDay, giftFor, giftWaiting } from './meta/gift';
+import { SPIN_PRIZES, spin, spinAngle, spinsLeft } from './meta/spin';
 import { loadRemoteConfig } from './meta/remote';
 import { helpSpace, loadSave, persist, tickLives, touchStreak, type Booster, type SaveData } from './meta/save';
 import { BoardView, thumbnail } from './ui/board';
@@ -45,6 +46,73 @@ export class App {
     touchStreak(this.save);
     persist(this.save);
     if (giftWaiting(this.save)) setTimeout(() => this.dailyGift(), 300);
+  }
+
+  /** Lucky spin wheel: one free spin a day, then up to three more by watching a video. */
+  private luckySpin() {
+    const prizes = SPIN_PRIZES;
+    const n = prizes.length;
+    const seg = 360 / n;
+    const pt = (deg: number, r: number) => {
+      const a = ((deg - 90) * Math.PI) / 180;
+      return `${(100 + r * Math.cos(a)).toFixed(2)},${(100 + r * Math.sin(a)).toFixed(2)}`;
+    };
+    const wedges = prizes.map((p, i) => {
+      const a0 = i * seg, a1 = a0 + seg, mid = a0 + seg / 2;
+      const label = p.booster ? BOOSTERS.find((b) => b.id === p.booster)!.icon : String(p.coins);
+      return `<path d="M100,100 L${pt(a0, 92)} A92,92 0 0 1 ${pt(a1, 92)} Z" fill="${p.color}" stroke="#fff" stroke-width="2"/>`
+        + `<g transform="rotate(${mid} 100 100)"><text x="100" y="${p.booster ? 38 : 36}" text-anchor="middle" font-size="${p.booster ? 20 : p.coins >= 100 ? 15 : 17}" font-weight="700" fill="#fff" font-family="Fredoka, sans-serif">${label}</text>`
+        + (p.booster ? '' : `<text x="100" y="52" text-anchor="middle" font-size="12">🪙</text>`) + `</g>`;
+    }).join('');
+    const pegs = prizes.map((_, i) => `<circle cx="${pt(i * seg, 92).split(',')[0]}" cy="${pt(i * seg, 92).split(',')[1]}" r="3.5" fill="#fff"/>`).join('');
+    const wheel = h('div', { class: 'spin-wheel', html:
+      `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="99" fill="#2b2350"/>${wedges}${pegs}<circle cx="100" cy="100" r="16" fill="#ffc83d" stroke="#fff" stroke-width="3"/></svg>` });
+    const result = h('div', { class: 'spin-result' }, 'Spin to win coins and boosters!');
+    const btn = h('button', { class: 'btn big' }) as HTMLButtonElement;
+    let rotation = 0;
+    let spinning = false;
+    const refresh = () => {
+      const left = spinsLeft(this.save);
+      btn.disabled = spinning || (left.free === 0 && left.ads === 0);
+      btn.className = 'btn big ' + (left.free > 0 ? 'green' : 'gold');
+      btn.replaceChildren(...(left.free > 0 ? ['🎡 Spin free!']
+        : left.ads > 0 ? ['▶ Spin again ', h('span', { class: 'adbadge' }, 'AD'), h('small', {}, ` ${left.ads} left`)]
+        : ['Come back tomorrow']));
+    };
+    const go = (kind: 'free' | 'ads') => {
+      const i = spin(this.save, kind, Math.random());
+      if (i === null) return refresh();
+      persist(this.save);
+      spinning = true;
+      refresh();
+      result.textContent = 'Good luck!';
+      rotation = rotation - (rotation % 360) + spinAngle(i);
+      wheel.style.transform = `rotate(${rotation}deg)`;
+      sfx.coin();
+      setTimeout(() => {
+        spinning = false;
+        const p = prizes[i];
+        const b = p.booster ? BOOSTERS.find((x) => x.id === p.booster)! : null;
+        result.textContent = b ? `You won a ${b.icon} ${b.name} booster!` : `You won ${p.coins} 🪙!`;
+        sfx.win();
+        refresh();
+        this.home();
+      }, 4200);
+    };
+    btn.addEventListener('click', () => {
+      if (spinning) return;
+      const left = spinsLeft(this.save);
+      if (left.free > 0) go('free');
+      else if (left.ads > 0) void this.rewardThen('spin', () => go('ads'));
+    });
+    refresh();
+    modal({
+      title: '🎡 Lucky spin',
+      cls: 'spin-card',
+      dismissable: false,
+      body: h('div', { class: 'modal-body' }, h('div', { class: 'spin-stage' }, h('div', { class: 'spin-pointer' }), wheel), result, btn),
+      buttons: [{ label: 'Close', class: 'link', onClick: () => this.home() }],
+    });
   }
 
   /** Daily login gift: a 7-day calendar that grows each day, with a video to double today's coins. */
@@ -225,6 +293,7 @@ export class App {
       rail('left',
         railBtn('📅', 'Daily', () => this.playDaily(), dailyAvailable ? '2×' : '✓', 'purple'),
         railBtn('📺', 'Free 🪙', () => this.freeCoins(), String(this.ads.policy.freeCoinsLeft(Date.now())), 'green'),
+        railBtn('🎡', 'Spin', () => this.luckySpin(), spinsLeft(s).free > 0 ? 'FREE' : undefined, 'gold'),
         railBtn('🖼️', 'Gallery', () => this.gallery(), String(s.gallery.length), 'pink'),
       ),
       rail('right',

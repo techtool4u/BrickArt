@@ -21,6 +21,8 @@ export interface SaveData {
   streak: { count: number; lastDay: string };
   /** dayKey of the last daily login gift collected (see meta/gift.ts) */
   giftClaimed?: string;
+  /** lucky spins used today (see meta/spin.ts) */
+  spin?: { day: string; free: number; ads: number };
   dailyDone: string; // dayKey of the last finished daily puzzle
   ads: AdPolicyState;
   settings: { sound: boolean; haptics: boolean; speed: 1 | 2 | 3 };
