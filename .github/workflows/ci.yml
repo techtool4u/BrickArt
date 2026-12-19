@@ -92,6 +92,9 @@ jobs:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
+      # Real AdMob ads only in this signed Play build, and only when the ADS_LIVE variable is 1.
+      # Debug APKs always show Google's test ads.
+      VITE_ADS_LIVE: ${{ vars.ADS_LIVE }}
       # Public ids from Settings -> Secrets and variables -> Actions -> Variables.
       VITE_ADMOB_ANDROID_BANNER: ${{ vars.ADMOB_ANDROID_BANNER }}
       VITE_ADMOB_ANDROID_INTERSTITIAL: ${{ vars.ADMOB_ANDROID_INTERSTITIAL }}
