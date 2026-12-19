@@ -37,7 +37,8 @@ const confetti = (w, h, n, seed) => {
 (async () => {
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-  for (const [i, [name, title, sub, c1, c2]] of slides.entries()) {
+  // with no raw-captures folder, only the feature graphic is rebuilt
+  for (const [i, [name, title, sub, c1, c2]] of RAW ? slides.entries() : []) {
     const img = b64(path.join(RAW, name + '.png'));
     await page.setContent(`<html><head>${FONT}<style>
       body{margin:0;width:1080px;height:1920px;overflow:hidden;font-family:Fredoka,sans-serif;background:linear-gradient(160deg,${c1},${c2});position:relative}
